@@ -99,7 +99,7 @@ node scripts/render.mjs examples/sequence.html out.png
 
 - ブランチは `main` だけ。作業ブランチを作らず、`main` に直接コミットする。
 - 正本は `SKILL.md` と `zukai.js`。`SKILL.md` を変えたら、同じコミットで `copilot/custom-instructions.md` も合わせる。
-- Claude（claude.ai）の Zukai スキルは `SKILL.md` の写し。`SKILL.md` を変えたら、こちらも更新する。
+- Claude（claude.ai）の Zukai スキルは入口だけ。使うたびにこのリポジトリを取得し、`SKILL.md` を読む。claude.ai 側を直すのは `description` を変えたときだけ。
 
 ## 部品や型を足す・直すとき
 
