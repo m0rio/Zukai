@@ -1,6 +1,6 @@
 // parts の見本。HTML 側に <svg id="s"> を置き、rough.js と zukai.js の後に読み込む。
-document.getElementById('s').setAttribute('aria-label', 'Zukai の部品の見本。人、ロボット、箱、スマホ、金庫、作業キュー、書類の山、机とモニタ、検査ゲート、設計ボード、書類、チェックリスト、鍵、虫眼鏡、照明、棒グラフ、見出し、札、矢印、構造図の箱、円柱、状態、分岐、コンベア。');
-const z = Zukai.create(document.getElementById('s'), { width: 1200, height: 1510 }), C = z.C;
+document.getElementById('s').setAttribute('aria-label', 'Zukai の部品の見本。人、ロボット、箱、スマホ、金庫、作業キュー、書類の山、机とモニタ、検査ゲート、設計ボード、書類、チェックリスト、鍵、虫眼鏡、照明、棒グラフ、見出し、札、矢印、構造図の箱、円柱、状態、分岐、コンベア、動く人のポーズ、太陽と月、動きの線、閉じたゲート、天秤、棚、橋。');
+const z = Zukai.create(document.getElementById('s'), { width: 1200, height: 2230 }), C = z.C;
 const cx = [110, 306, 502, 698, 894, 1090];
 const name = (x, y, s) => z.T(x, y, s, { size: 15, anchor: 'middle', fill: C.grey });
 const row = (b, cs) => cs.forEach(i => z.ground(cx[i] - 70, cx[i] + 70, b));
@@ -59,3 +59,28 @@ z.box(cx[2] - 62, b - 74, 124, 58, 'OK', { accent: 'green' }); name(cx[2], b + 2
 z.arrow([[cx[3] - 60, b - 45], [cx[3] + 60, b - 45]], { stroke: C.blue }); name(cx[3], b + 26, 'arrow { stroke: C.blue }');
 z.arrow([[cx[4] - 60, b - 45], [cx[4] + 60, b - 45]], { stroke: C.red }); name(cx[4], b + 26, 'arrow { stroke: C.red }');
 z.arrow([[cx[5] - 60, b - 45], [cx[5] + 60, b - 45]], { stroke: C.green }); name(cx[5], b + 26, 'arrow { stroke: C.green }');
+
+// 動く人（全身）。動作を文字でなくポーズで見せる
+b = 1680; z.ground(40, 1160, b);
+const px = z.cols(110, 1090, 9);
+['stand', 'walk', 'run', 'give', 'carry', 'push', 'point', 'wait', 'lost'].forEach((p, i) => {
+  const f = z.figure(px[i], b, { pose: p, side: p === 'stand' });
+  if (p === 'run') z.motion(px[i] - 30, b - 70);
+  if (p === 'give') z.doc(f.hold[0] - 10, f.hold[1] - 26, 20, 26, { lines: 2 });
+  if (p === 'carry') z.crate(f.hold[0], f.hold[1]);
+  if (p === 'push') z.crate(f.hand[0] + 16, f.hand[1] + 14);
+  if (p === 'wait') z.mark(f.over[0], f.over[1], 'clock', { s: 0.7 });
+  if (p === 'lost') z.mark(f.over[0], f.over[1], 'question', { s: 0.7 });
+  name(px[i], b + 26, p === 'stand' ? 'figure { side }' : p);
+});
+
+// 見えない性質を見せる部品
+b = 1930; row(b, [0, 1, 2, 3, 5]);
+z.sun(cx[0], b - 80); name(cx[0], b + 26, 'sun');
+z.moon(cx[1], b - 80); name(cx[1], b + 26, 'moon');
+z.crate(cx[2] + 20, b); z.motion(cx[2] + 6, b - 12); name(cx[2], b + 26, 'motion');
+z.gate(cx[3], b, { h: 84, closed: true }); name(cx[3], b + 26, 'gate { closed }');
+z.shelf(cx[5], b, { w: 110 }); name(cx[5], b + 26, 'shelf');
+const sc = z.scale(cx[4], b, { s: 0.62, tilt: 1 }); z.crate(sc.left[0], sc.left[1]); z.coin(sc.right[0], sc.right[1], { s: 0.6 }); name(cx[4], b + 26, 'scale { tilt }');
+b = 2110; z.ground(40, 240, b); z.ground(400, 520, b); z.bridge(240, 400, b, { depth: 60 }); z.crate(320, b); name(320, b + 86, 'bridge');
+z.ground(680, 800, b); z.ground(960, 1160, b); z.bridge(800, 960, b, { depth: 60, broken: true }); name(880, b + 86, 'bridge { broken }');

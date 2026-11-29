@@ -136,20 +136,22 @@
       }
     };
     // 動く人（全身・顔なし）。動作を文字でなくポーズで見せる。x: 中心、b: 足元、
-    // { s: 倍率, side: 脇役, dir: 向き（1 右 / -1 左）, pose: 'stand' 立つ / 'walk' 歩く / 'give' 渡す / 'carry' 運ぶ / 'push' 押す / 'point' 指す / 'wait' 待つ / 'lost' 迷う }
+    // { s: 倍率, side: 脇役, dir: 向き（1 右 / -1 左）, pose: 'stand' 立つ / 'walk' 歩く / 'run' 走る / 'give' 渡す / 'carry' 運ぶ / 'push' 押す / 'point' 指す / 'wait' 待つ / 'lost' 迷う }
     // → { hand: 前の手の先, hold: 持ち物の底の中心（crate などの x, b に渡す）, over: 頭の上（mark を置く） }
     const figure = (x, b, o) => {
       o = o || {}; const s = o.s || 1, d = o.dir === -1 ? -1 : 1, pose = o.pose || 'stand', col = o.side ? C.grey : C.ink;
       const ln = { stroke: col, strokeWidth: 3.5 * Math.max(0.8, s), roughness: 0.8 };
       const pt = (dx, dy) => [x + d * dx * s, b - dy * s];
       const limb = (...ps) => PL(ps.map(p => pt(p[0], p[1])), ln);
-      const walk = pose === 'walk' || pose === 'carry' || pose === 'push';
+      const walk = pose === 'walk' || pose === 'carry' || pose === 'push', run = pose === 'run';
       // 脚
-      limb([-6, 46], walk ? [-17, 0] : [-9, 0]); limb([6, 46], walk ? [16, 0] : [9, 0]);
+      if (run) { limb([-6, 46], [-20, 30], [-34, 8]); limb([6, 46], [24, 30], [22, 0]); }
+      else { limb([-6, 46], walk ? [-17, 0] : [-9, 0]); limb([6, 46], walk ? [16, 0] : [9, 0]); }
       // 腕（後ろの腕 → 胴 → 前の腕の順に描き、前の腕を胴の手前に出す）
       const arms = {
         stand: [[[-13, 80], [-19, 62], [-17, 46]], [[13, 80], [19, 62], [17, 46]]],
         walk: [[[-13, 80], [-24, 64], [-20, 50]], [[13, 80], [22, 66], [28, 54]]],
+        run: [[[-13, 80], [-30, 74], [-36, 58]], [[13, 80], [30, 68], [40, 82]]],
         give: [[[-13, 80], [-19, 62], [-17, 46]], [[13, 80], [28, 70], [46, 72]]],
         carry: [[[-13, 80], [6, 62], [30, 58]], [[13, 80], [24, 62], [40, 58]]],
         push: [[[-13, 80], [14, 76], [40, 78]], [[13, 80], [28, 70], [42, 70]]],
@@ -218,7 +220,11 @@
       o = o || {}; const w = o.w || 64, h = o.h || 112;
       L(x - w / 2, b, x - w / 2, b - h); L(x + w / 2, b, x + w / 2, b - h);
       RH(x - w / 2 - 6, b - h - 26, w + 12, 26, solid(C.steel));
-      PL([[x - 9, b - h - 13], [x - 2, b - h - 6], [x + 11, b - h - 21]], { stroke: C.green, strokeWidth: 3.5, roughness: 0.6 });
+      if (o.closed) {
+        const c = { stroke: C.red, strokeWidth: 3.5, roughness: 0.6 };
+        L(x - 8, b - h - 21, x + 8, b - h - 5, c); L(x + 8, b - h - 21, x - 8, b - h - 5, c);
+        for (const k of [0.3, 0.62]) L(x - w / 2, b - h * k, x + w / 2, b - h * k, { strokeWidth: 3.5, roughness: 0.6 });
+      } else PL([[x - 9, b - h - 13], [x - 2, b - h - 6], [x + 11, b - h - 21]], { stroke: C.green, strokeWidth: 3.5, roughness: 0.6 });
     };
     // 設計ボード（格子＋段のある線）
     const board = (x, y, w, h) => {
@@ -384,6 +390,70 @@
       L(x - 9 * s, b - 16 * s, x + 9 * s, b - 16 * s, { strokeWidth: 2, roughness: 0.6 });
       L(x - 6 * s, b - 5 * s, x + 6 * s, b - 5 * s, { strokeWidth: 3, roughness: 0.5 });
       PL([[x - 7 * s, b - 46 * s], [x - 3 * s, b - 38 * s], [x + 3 * s, b - 38 * s], [x + 7 * s, b - 46 * s]], { strokeWidth: 2, roughness: 0.6 });
+    };
+
+    // ── 見えない性質を見せる部品（速さ・昼と夜・釣り合い・1本道・置き場）──
+    // 動きの線（速さ）。x, y: 動く物の後ろの端、{ dir: 進む向き（1 右 / -1 左）, n: 本数（多いほど速い）, len }
+    const motion = (x, y, o) => {
+      o = o || {}; const d = o.dir === -1 ? -1 : 1, n = o.n || 3, len = o.len || 34;
+      for (let i = 0; i < n; i++) {
+        const yy = y + (i - (n - 1) / 2) * 12, k = i % 2 ? 0.65 : 1;
+        L(x - d * 6, yy, x - d * (6 + len * k), yy, { strokeWidth: 2.5, roughness: 0.7 });
+      }
+    };
+    // 太陽（昼）。x, y: 中心
+    const sun = (x, y, o) => {
+      o = o || {}; const s = o.s || 1;
+      for (let i = 0; i < 8; i++) { const a = (Math.PI / 4) * i; L(x + 30 * s * Math.cos(a), y + 30 * s * Math.sin(a), x + 42 * s * Math.cos(a), y + 42 * s * Math.sin(a), { strokeWidth: 2.5, roughness: 0.6 }); }
+      O(x, y, 44 * s, Object.assign(solid(C.light), { roughness: 0.8 }));
+    };
+    // 月（夜）。x, y: 中心
+    const moon = (x, y, o) => {
+      o = o || {}; const s = o.s || 1, r = 24 * s;
+      const pts = [];
+      for (let i = 0; i <= 12; i++) { const t = -Math.PI * 0.42 - (Math.PI * 1.16 * i) / 12; pts.push([x + r * Math.cos(t), y + r * Math.sin(t)]); }
+      for (let i = 12; i >= 0; i--) { const t = -Math.PI * 0.42 - (Math.PI * 1.16 * i) / 12; pts.push([x + r * 0.5 + r * 0.9 * Math.cos(t), y + r * 0.9 * Math.sin(t) * 1.02]); }
+      PG(pts, Object.assign(solid(C.gold), { roughness: 0.5 }));
+      for (const [dx, dy] of [[34, -18], [44, 10]]) { L(x + (dx - 5) * s, y + dy * s, x + (dx + 5) * s, y + dy * s, { strokeWidth: 2, roughness: 0.4 }); L(x + dx * s, y + (dy - 5) * s, x + dx * s, y + (dy + 5) * s, { strokeWidth: 2, roughness: 0.4 }); }
+    };
+    // 天秤（一方を取ると他方が下がる）。x: 中心、b: 底、{ s, tilt: -1 左が下がる / 0 釣り合う / 1 右が下がる }
+    // → { left, right }（皿の上面の中心。載せる物の x, b に渡す）
+    const scale = (x, b, o) => {
+      o = o || {}; const s = o.s || 1, t = (o.tilt || 0) * 26 * s, arm = 120 * s, top = b - 150 * s;
+      PG([[x - 34 * s, b], [x + 34 * s, b], [x + 12 * s, b - 16 * s], [x - 12 * s, b - 16 * s]], Object.assign(solid(C.steel), { strokeWidth: 2 }));
+      L(x, b - 16 * s, x, top, { strokeWidth: 4.5, roughness: 0.6 });
+      L(x - arm, top - t, x + arm, top + t, { strokeWidth: 4.5, roughness: 0.6 });
+      O(x, top, 12 * s, { strokeWidth: 2, roughness: 0.5, fill: C.ink, fillStyle: 'solid' });
+      const pan = (px, py) => {
+        const y = py + 62 * s;
+        L(px, py, px - 34 * s, y, { strokeWidth: 2, roughness: 0.6 }); L(px, py, px + 34 * s, y, { strokeWidth: 2, roughness: 0.6 });
+        P(`M ${px - 42 * s} ${y} L ${px + 42 * s} ${y} Q ${px} ${y + 22 * s} ${px - 42 * s} ${y} Z`, Object.assign(solid(C.steel), { strokeWidth: 2, roughness: 0.7 }));
+        return [px, y];
+      };
+      return { left: pan(x - arm, top - t), right: pan(x + arm, top + t) };
+    };
+    // 川にかかる橋（そこしか通れない所）。x1〜x2: 川の幅、y: 道の高さ、{ broken: 落ちている, depth }
+    // 両岸の地面は ground で y に引く。物は y に立たせる
+    const bridge = (x1, x2, y, o) => {
+      o = o || {}; const dp = o.depth || 90, w = x2 - x1;
+      PL([[x1, y], [x1, y + dp]], { strokeWidth: 2.5 }); PL([[x2, y], [x2, y + dp]], { strokeWidth: 2.5 });
+      for (let i = 0; i < 2; i++) P(`M ${x1 + 6} ${y + dp - 26 + i * 16} q ${w / 8} -10 ${w / 4} 0 t ${w / 4} 0 t ${w / 4} 0 t ${w / 4 - 12} 0`, { stroke: C.water, strokeWidth: 3, roughness: 0.8 });
+      const plank = pts => PG(pts, Object.assign(solid(C.wood), { strokeWidth: 2.5 }));
+      if (o.broken) {
+        plank([[x1 - 4, y], [x1 + w * 0.34, y], [x1 + w * 0.34, y + 12], [x1 - 4, y + 12]]);
+        plank([[x2 + 4, y], [x2 - w * 0.34, y + 46], [x2 - w * 0.34 - 4, y + 57], [x2 + 4, y + 12]]);
+      } else plank([[x1 - 4, y], [x2 + 4, y], [x2 + 4, y + 12], [x1 - 4, y + 12]]);
+    };
+    // 棚（遠くの置き場・倉庫）。x: 中心、b: 底、{ w, rows, n: 1段の冊数 }
+    const shelf = (x, b, o) => {
+      o = o || {}; const w = o.w || 130, rows = o.rows || 3, n = o.n || 5, rh = 54, h = rows * rh + 12;
+      RH(x - w / 2, b - h, w, h, solid(C.wood));
+      for (let r = 0; r < rows; r++) {
+        const y = b - h + 8 + r * rh;
+        R(x - w / 2 + 8, y, w - 16, rh - 6, Object.assign(solid(C.raised), { strokeWidth: 2 }));
+        const bw = (w - 28) / n;
+        for (let i = 0; i < n; i++) R(x - w / 2 + 14 + i * bw, y + 8, bw - 5, rh - 16, { strokeWidth: 1.5, roughness: 0.7 });
+      }
     };
 
     // ── 公式アイコン（AWS・言語・ツール）──
@@ -574,6 +644,7 @@
       C, tw, base, hach, solid, L, R, O, P, PL, PG, RH, T, heading, sign, arrow, elbow, ground,
       person, figure, robot, crate, conveyor, queue, stack, desk, monitor, gate, board, doc, clipboard, lock, magnifier, lamp, bars, phone, safe,
       mark, cloud, bank, coin, mail, calendar, key, shield, bug, flag, bulb, icon,
+      motion, sun, moon, scale, bridge, shelf,
       box, cylinder, state, dot, diamond,
       cols, sequence, lanes, layers, branch, quadrant, gantt, axis, ring, pyramid,
     };
