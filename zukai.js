@@ -135,6 +135,37 @@
         R(x - 46 * s, b - 58 * s, 20 * s, 27 * s, { strokeWidth: 2 });
       }
     };
+    // 動く人（全身・顔なし）。動作を文字でなくポーズで見せる。x: 中心、b: 足元、
+    // { s: 倍率, side: 脇役, dir: 向き（1 右 / -1 左）, pose: 'stand' 立つ / 'walk' 歩く / 'give' 渡す / 'carry' 運ぶ / 'push' 押す / 'point' 指す / 'wait' 待つ / 'lost' 迷う }
+    // → { hand: 前の手の先, hold: 持ち物の底の中心（crate などの x, b に渡す）, over: 頭の上（mark を置く） }
+    const figure = (x, b, o) => {
+      o = o || {}; const s = o.s || 1, d = o.dir === -1 ? -1 : 1, pose = o.pose || 'stand', col = o.side ? C.grey : C.ink;
+      const ln = { stroke: col, strokeWidth: 3.5 * Math.max(0.8, s), roughness: 0.8 };
+      const pt = (dx, dy) => [x + d * dx * s, b - dy * s];
+      const limb = (...ps) => PL(ps.map(p => pt(p[0], p[1])), ln);
+      const walk = pose === 'walk' || pose === 'carry' || pose === 'push';
+      // 脚
+      limb([-6, 46], walk ? [-17, 0] : [-9, 0]); limb([6, 46], walk ? [16, 0] : [9, 0]);
+      // 腕（後ろの腕 → 胴 → 前の腕の順に描き、前の腕を胴の手前に出す）
+      const arms = {
+        stand: [[[-13, 80], [-19, 62], [-17, 46]], [[13, 80], [19, 62], [17, 46]]],
+        walk: [[[-13, 80], [-24, 64], [-20, 50]], [[13, 80], [22, 66], [28, 54]]],
+        give: [[[-13, 80], [-19, 62], [-17, 46]], [[13, 80], [28, 70], [46, 72]]],
+        carry: [[[-13, 80], [6, 62], [30, 58]], [[13, 80], [24, 62], [40, 58]]],
+        push: [[[-13, 80], [14, 76], [40, 78]], [[13, 80], [28, 70], [42, 70]]],
+        point: [[[-13, 80], [-19, 62], [-17, 46]], [[13, 80], [28, 92], [46, 110]]],
+        wait: [[[-13, 80], [-30, 64], [-13, 50]], [[13, 80], [30, 64], [13, 50]]],
+        lost: [[[-13, 80], [-19, 62], [-17, 46]], [[13, 80], [32, 86], [17, 108]]],
+      }[pose] || [];
+      if (arms[0]) limb(...arms[0]);
+      const body = `M ${x - 15 * s} ${b - 84 * s} L ${x + 15 * s} ${b - 84 * s} L ${x + 12 * s} ${b - 44 * s} L ${x - 12 * s} ${b - 44 * s} Z`;
+      add(rc.path(body, under(C.surface)));
+      P(body, o.side ? Object.assign(hach(C.grey, 5, { hachureAngle: -50 }), { stroke: C.grey }) : hach(C.ink, 4, { hachureAngle: -50 }));
+      if (arms[1]) limb(...arms[1]);
+      O(x, b - 103 * s, 32 * s, Object.assign(solid(C.raised), o.side ? { stroke: C.grey } : {}));
+      const last = arms[1] ? arms[1][2] : [17, 46];
+      return { hand: pt(last[0], last[1]), hold: pt(pose === 'carry' ? 48 : last[0] + 16, pose === 'carry' ? 56 : last[1] - 2), over: [x, b - 146 * s] };
+    };
     // エージェント（ロボット。目は点だけ）。x: 中心、b: 足元、{ s: 倍率, off: 止まっている }
     const robot = (x, b, o) => {
       o = o || {}; const s = o.s || 1;
@@ -541,7 +572,7 @@
 
     return {
       C, tw, base, hach, solid, L, R, O, P, PL, PG, RH, T, heading, sign, arrow, elbow, ground,
-      person, robot, crate, conveyor, queue, stack, desk, monitor, gate, board, doc, clipboard, lock, magnifier, lamp, bars, phone, safe,
+      person, figure, robot, crate, conveyor, queue, stack, desk, monitor, gate, board, doc, clipboard, lock, magnifier, lamp, bars, phone, safe,
       mark, cloud, bank, coin, mail, calendar, key, shield, bug, flag, bulb, icon,
       box, cylinder, state, dot, diamond,
       cols, sequence, lanes, layers, branch, quadrant, gantt, axis, ring, pyramid,

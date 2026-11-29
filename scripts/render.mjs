@@ -1,5 +1,7 @@
 // HTML の図を PNG に書き出す。
-//   node scripts/render.mjs <入力.html> <出力.png> [幅] [高さ]
+//   node scripts/render.mjs <入力.html> <出力.png> [幅] [高さ] [--no-text]
+// --no-text は、SVG の文字をすべて消して書き出す（文字抜きテスト用。SKILL.md 7章）。
+// 結果の texts は文字の個数、chars は文字数（空白を除く）。
 // CDN（rough.js・zukai.js・zukai-icons.js・Yusei Magic）への読み込みは、このリポジトリと node_modules の
 // ローカルファイルに差し替える。ネットワークが無い環境でも、チャット用と同じ HTML をそのまま書き出せる。
 import puppeteer from 'puppeteer-core';
@@ -9,8 +11,9 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const nm = path.join(root, 'node_modules');
-const [src, out, argW, argH] = process.argv.slice(2);
-if (!src || !out) { console.error('usage: node scripts/render.mjs <in.html> <out.png> [width] [height]'); process.exit(2); }
+const noText = process.argv.includes('--no-text');
+const [src, out, argW, argH] = process.argv.slice(2).filter(a => a !== '--no-text');
+if (!src || !out) { console.error('usage: node scripts/render.mjs <in.html> <out.png> [width] [height] [--no-text]'); process.exit(2); }
 
 const chrome = [process.env.CHROME_PATH, '/usr/bin/google-chrome', '/usr/bin/chromium', '/usr/bin/chromium-browser',
   '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
@@ -52,7 +55,9 @@ const box = await page.evaluate(() => { const v = document.querySelector('svg')?
 const w = +(argW || box?.w || 1200), h = +(argH || box?.h || 630);
 await page.setViewport({ width: w, height: h, deviceScaleFactor: 2 });
 const hand = await page.evaluate(() => [...document.fonts].some(f => /Yusei Magic/.test(f.family) && f.status === 'loaded'));
+const count = await page.evaluate(() => { const t = [...document.querySelectorAll('svg text')].map(e => e.textContent.replace(/\s/g, '')).filter(Boolean); return { texts: t.length, chars: t.join('').length }; });
+if (noText) await page.addStyleTag({ content: 'svg text{visibility:hidden}' });
 await page.screenshot({ path: out, clip: { x: 0, y: 0, width: w, height: h } });
 await browser.close();
-console.log(JSON.stringify({ out, width: w, height: h, yuseiMagic: hand, errors }));
+console.log(JSON.stringify({ out, width: w, height: h, yuseiMagic: hand, texts: count.texts, chars: count.chars, noText, errors }));
 if (errors.length || !hand) process.exit(1);
