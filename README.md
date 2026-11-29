@@ -14,6 +14,7 @@
 | [`examples/`](examples) | 型ごとの見本。見本が仕様。絵のコードは `.js`、`.html` はそれを読み込む枠 |
 | [`templates/scene.html`](templates/scene.html) | 図のひな形 |
 | [`scripts/render.mjs`](scripts/render.mjs) | HTML の図を PNG に書き出す |
+| [`copilot/custom-instructions.md`](copilot/custom-instructions.md) | M365 Copilot のカスタム指示。SKILL.md の要点と、外部読込なしのひな形 |
 
 ## 見本
 
@@ -89,6 +90,16 @@ node scripts/render.mjs examples/sequence.html out.png
 | 公式アイコン | 公式の色のまま |
 
 書体は Yusei Magic。値の正本は [`SKILL.md`](SKILL.md) 4章と `zukai.js`。
+
+## M365 Copilot で使う
+
+[`copilot/custom-instructions.md`](copilot/custom-instructions.md) の中身を、Copilot の設定 → Personalization → Custom instructions に丸ごと貼る。「zukai」スキルが無くても単体で効く。
+
+## 運用
+
+- ブランチは `main` だけ。作業ブランチを作らず、`main` に直接コミットする。
+- 正本は `SKILL.md` と `zukai.js`。`SKILL.md` を変えたら、同じコミットで `copilot/custom-instructions.md` も合わせる。
+- Claude（claude.ai）の Zukai スキルは `SKILL.md` の写し。`SKILL.md` を変えたら、こちらも更新する。
 
 ## 部品や型を足す・直すとき
 
