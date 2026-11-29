@@ -34,6 +34,7 @@
   // 文字幅の見積もり（全角=1、半角=0.6）
   const tw = (s, size) => [...String(s)].reduce((n, ch) => n + (ch.charCodeAt(0) < 0x2000 ? 0.6 : 1), 0) * size;
 
+  const anims = [];
   function create(svg, opt) {
     opt = opt || {};
     const C = Object.assign({}, THEME, opt.colors);
@@ -106,6 +107,7 @@
       if (pts.length === 2) L(pts[0][0], pts[0][1], pts[1][0], pts[1][1], o);
       else add(rc.curve(pts, base(o)));
       tip(pts, head, o);
+      return pts;
     };
     // 折れ線の矢印。pts の点を直線でつなぐ（直角に曲げる経路に使う）
     const elbow = (pts, o) => {
@@ -113,6 +115,7 @@
       const head = o.head || 12; delete o.head;
       PL(pts, o);
       tip(pts, head, o);
+      return pts;
     };
     const ground = (x1, x2, y, o) => L(x1, y, x2, y, Object.assign({ stroke: C.grey, strokeWidth: 2 }, o));
 
@@ -540,24 +543,93 @@
       if (label) T(x, y + 1, label, { size: (o && o.size) || 17, anchor: 'middle' });
     };
 
+    // ── 動き（頼まれたときだけ）──
+    // 図は完成形のまま、印が1つ、線の上を順に進んで繰り返す。線が途切れる所（箱の中）では印を消し、名前を隠さない。
+    // routes: 道（区間の配列。区間は通過点の配列）。道を複数渡すと、1周ごとに次の道へ替わる（3本まで）。
+    // { speed: 速さ px/秒, hold: 着いた所で止まる秒, rest: 1周の後に休む秒, fade: 現れる・消える秒 } → { total, at(t) }
+    const play = (routes, o) => {
+      o = o || {};
+      if (typeof routes[0][0][0] === 'number') routes = [routes];
+      const speed = o.speed || 420, hold = o.hold == null ? 0.2 : o.hold, rest = o.rest == null ? 1 : o.rest, fade = o.fade == null ? 0.25 : o.fade;
+      const dist = (p, q) => Math.hypot(q[0] - p[0], q[1] - p[1]);
+      const ease = u => (u < 0.5 ? 2 * u * u : 1 - 2 * (1 - u) * (1 - u));
+      // 道ごとに、時刻の刻み [始, 終, 通過点] を作る。区間の間が離れていれば、そこもつないで進む
+      const tracks = routes.map(route => {
+        const steps = []; let t = fade, last = null;
+        const go = (pts, min, stop, gap) => {
+          const len = pts.slice(1).reduce((n, p, i) => n + dist(pts[i], p), 0);
+          const d = Math.max(min, len / speed);
+          steps.push([t, t + d, pts, len, gap]); t += d + stop;
+        };
+        for (const seg of route) {
+          if (last && dist(last, seg[0]) > 1) go([last, seg[0]], 0.3, 0, true);
+          go(seg, 0.45, hold); last = seg[seg.length - 1];
+        }
+        return { steps, total: t + rest };
+      });
+      const total = tracks.reduce((n, k) => n + k.total, 0);
+      const g = add(document.createElementNS(NS, 'g'));
+      g.setAttribute('class', 'zukai-move'); g.setAttribute('aria-hidden', 'true');
+      g.appendChild(rc.circle(0, 0, 22, { roughness: 0.6, seed: seed++, stroke: C.ink, strokeWidth: 2, fill: C.blue, fillStyle: 'solid' }));
+      const along = (pts, len, u) => {
+        let d = u * len;
+        for (let i = 1; i < pts.length; i++) {
+          const l = dist(pts[i - 1], pts[i]);
+          if (d <= l || i === pts.length - 1) { const k = l ? Math.min(1, d / l) : 0; return [pts[i - 1][0] + (pts[i][0] - pts[i - 1][0]) * k, pts[i - 1][1] + (pts[i][1] - pts[i - 1][1]) * k]; }
+          d -= l;
+        }
+      };
+      // 時刻 t（秒）の絵にする。同じ t なら、いつでも同じ絵
+      const at = t => {
+        t = ((t % total) + total) % total;
+        let k = 0; while (t >= tracks[k].total) t -= tracks[k++].total;
+        const { steps, total: tt } = tracks[k], end = tt - rest;
+        let pos = steps[0][2][0], op = 1;
+        for (const [a, b, pts, len, gap] of steps) {
+          if (t < a) break;
+          pos = along(pts, len, ease(Math.min(1, (t - a) / (b - a))));
+          op = gap && t < b ? Math.max(0, 1 - (t - a) / 0.12, 1 - (b - t) / 0.12) : 1;
+        }
+        g.setAttribute('transform', `translate(${pos[0].toFixed(1)} ${pos[1].toFixed(1)})`);
+        g.setAttribute('opacity', (op * (fade ? Math.max(0, Math.min(1, t / fade, (end + fade - t) / fade)) : 1)).toFixed(2));
+      };
+      at(0);
+      const anim = { total, at, g }; anims.push(anim);
+      const still = g.ownerDocument.defaultView.matchMedia && g.ownerDocument.defaultView.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      if (still) g.setAttribute('visibility', 'hidden');
+      else {
+        let t0 = null;
+        const tick = now => { if (anim.stop) return; if (t0 == null) t0 = now; at((now - t0) / 1000); requestAnimationFrame(tick); };
+        requestAnimationFrame(tick);
+      }
+      return anim;
+    };
+
     // ── 型の骨組み（型の決まりだけを描いて位置を返す。中身は部品で組む）──
     // 等間隔に並べた列の中心
     const cols = (x1, x2, n) => Array.from({ length: n }, (_, i) => x1 + ((x2 - x1) * i) / (n - 1));
     // シーケンス図。xs: 列の中心、top: 線の始まり（数か、列ごとの配列）、bottom: 線の終わり
     const sequence = (xs, top, bottom) => {
       xs.forEach((x, i) => L(x, Array.isArray(top) ? top[i] : top, x, bottom, { stroke: C.grey, strokeWidth: 1.5, strokeLineDash: [7, 7], roughness: 0.5 }));
+      const path = [];
       // やり取り。a → b は列の番号、y は高さ。{ back: 返事, main: 要の1本, async: 非同期 }
       const msg = (a, b, y, label, o) => {
         o = o || {}; const dir = Math.sign(b - a), gap = 8;
         const st = o.back ? { stroke: C.grey, strokeWidth: 2, head: 10 } : o.main ? { strokeWidth: 4.5, head: 16 } : { head: 12 };
         if (o.async) st.strokeLineDash = [9, 7];
         arrow([[xs[a] + dir * gap, y], [xs[b] - dir * gap, y]], st);
+        path.push([[xs[a], y], [xs[b], y]]);
         if (!label) return;
         const lx = (xs[a] + xs[a + dir]) / 2;
         if (o.main) heading(lx, y - 22, label, { size: 18, anchor: 'middle' });
         else T(lx, y - 17, label, { size: 17, anchor: 'middle' });
       };
-      return { x: xs, msg };
+      // 動かす（頼まれたときだけ）。印が、描いた順にやり取りをたどる
+      const route = () => path.map((seg, i) => {
+        const q = path[i + 1];
+        return q && q[0][0] === seg[1][0] ? seg.concat([q[0]]) : seg;
+      });
+      return { x: xs, msg, path, play: o => play(route(), o) };
     };
     // スイムレーン。x, y: 左上、w: 全幅、h: 1レーンの高さ、names: 上からの担当 → { y: レーンの中心, x: 中身の左端, r: 右端 }
     const lanes = (x, y, w, h, names, o) => {
@@ -623,11 +695,14 @@
     // 循環。cx, cy: 中心、rx, ry: 半径、n: 段の数 → 段の中心 [[x, y], …]（上から時計回り）。段の間に回る矢印を描く
     const ring = (cx, cy, rx, ry, n, o) => {
       o = o || {}; const pad = o.pad || 0.42, at = a => [cx + rx * Math.cos(a), cy + ry * Math.sin(a)], ang = i => -Math.PI / 2 + (2 * Math.PI * i) / n;
+      const path = [];
       for (let i = 0; i < n; i++) {
         const a = ang(i) + pad, b = ang(i + 1) - pad;
         arrow([0, 0.25, 0.5, 0.75, 1].map(t => at(a + (b - a) * t)), { head: 13 });
+        path.push(Array.from({ length: 13 }, (_, k) => at(a + ((b - a) * k) / 12)));
       }
-      return Array.from({ length: n }, (_, i) => at(ang(i)));
+      // 動かす（頼まれたときだけ）。印が、消えずに回り続ける
+      return Object.assign(Array.from({ length: n }, (_, i) => at(ang(i))), { path, play: o => play(path, Object.assign({ rest: 0, fade: 0 }, o)) });
     };
     // ピラミッド。x: 中心、b: 底、w: 底辺、h: 高さ、n: 段数、{ main: 主役の番号 } → 上からの段 [{ x, y, w }]（y は段の中心、w はそこでの幅）
     const pyramid = (x, b, w, h, n, o) => {
@@ -646,8 +721,11 @@
       mark, cloud, bank, coin, mail, calendar, key, shield, bug, flag, bulb, icon,
       motion, sun, moon, scale, bridge, shelf,
       box, cylinder, state, dot, diamond,
-      cols, sequence, lanes, layers, branch, quadrant, gantt, axis, ring, pyramid,
+      play, cols, sequence, lanes, layers, branch, quadrant, gantt, axis, ring, pyramid,
     };
   }
-  g.Zukai = { create, THEME, FONT };
+  // 動きを止める。seek(t): 時刻 t 秒の絵で止める（確認用）。still(): 印を消して静止図にする（PNG 用）
+  const seek = t => anims.forEach(a => { a.stop = true; a.g.removeAttribute('visibility'); a.at(t); });
+  const still = () => anims.forEach(a => { a.stop = true; a.g.setAttribute('visibility', 'hidden'); });
+  g.Zukai = { create, THEME, FONT, seek, still };
 })(typeof window !== 'undefined' ? window : globalThis);

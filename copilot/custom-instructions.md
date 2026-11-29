@@ -44,6 +44,7 @@
 ## 6. 手段
 - チャットの図：Mermaid の flowchart。init に look:'handDrawn'、fontFamily 'Yusei Magic'、線と文字は #1a1a1a、地は白。主役は classDef で黒地に白文字。handDrawn が効かなければ通常の Mermaid。
 - HTML の資料：9章のひな形を `<script>` に貼り、外部の読み込みはしない（Yusei Magic の Google Fonts だけは可）。
+- 動かす（頼まれたときだけ。HTML の流れ・受け渡し・やり取り・状態・循環の図）：図は完成形のまま、青い丸1つを矢印の線の上に進めて繰り返す。`<circle r="10" fill="#1d5fd1" stroke="#1a1a1a" stroke-width="2"><animateMotion dur="8s" repeatCount="indefinite" path="M x y L x y …"/></circle>` を最後に足す。道は主な1本、箱の名前の上は通さない。
 - PNG・PowerPoint・Word：matplotlib（plt.xkcd()、塗りは hatch）で5章の色の画像にする。日本語が化けたら HTML に切り替え、そう伝える。出力後に自分で開いて確かめる。
 - draw.io：sketch=1、fontFamily=Yusei Magic、線は #1a1a1a で太さ2。
 

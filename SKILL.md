@@ -213,12 +213,33 @@ const z = Zukai.create(document.getElementById('s'), { width: 1200, height: 630 
 - チャットの中では `svg` の `width` を `100%` にして `height` を外す。スマホでは幅 600〜720 の縦長に組む。
 - CDN が読めない環境では、`zukai.js` の中身をそのまま `<script>` に貼る。
 
+**動かす**（「動かして」「アニメーションで」と頼まれたときだけ。頼まれなければ静止図）
+
+| 決まり | 中身 |
+|---|---|
+| 動かせる図 | HTML の流れ図・スイムレーン・シーケンス図・状態遷移図・循環図。見本は `examples/<型>-play.js` |
+| 図 | 完成形のまま。動きを見逃しても読める |
+| 印 | 青い丸が1つ。線の上だけを進み、箱の中では消える（名前を隠さない）。動かす図では、青は印だけに使う |
+| 繰り返し | 自動で繰り返す。1周は8秒前後（長くても10秒）。止める・送るの操作は付けない |
+| 分岐 | 道ごとに1周。主な道を先に、3本まで。印を2つに分けない |
+
+```js
+s.play();                                 // シーケンス図：描いた順にやり取りをたどる
+p.play();                                 // 循環図（p は ring の戻り値）：回り続ける
+const a1 = z.arrow(…), n1 = z.elbow(…);  // 流れ図・スイムレーン・状態遷移図：矢印は通過点を返す
+z.play([[a1, a2, a3], [a1, n1]]);         // 道（矢印の並び）を渡す。1周ごとに次の道へ替わる
+```
+
+- `play` は最後に呼ぶ（印がいちばん上に載る）。速さは `{ speed, hold, rest }` で変える。
+- PNG は印を消した静止図になる。動きを減らす設定の端末でも、印を出さず静止図にする。
+
 **PNG**
 
 ```sh
 git clone --depth 1 https://github.com/m0rio/Zukai <作業用>/zukai && cd <作業用>/zukai && npm install   # 初回だけ
 node scripts/render.mjs <図.html> <図.png>   # 2倍密度。大きさは svg の viewBox から決まる
 node scripts/render.mjs <図.html> <図-notext.png> --no-text   # 文字を消して書き出す（7章の文字抜きテスト）
+node scripts/render.mjs <図.html> <図-3s.png> --at=3   # 動く図を、3秒の時点の絵で書き出す（7章）
 ```
 
 結果の `chars` が文字数、`texts` が文字の個数。
@@ -271,14 +292,15 @@ OK:       注目の2つの色を #1a8f3c に
 | 関数 | 描くもの → 返すもの |
 |---|---|
 | `cols(x1, x2, n)` | → 等間隔の列の中心 |
-| `sequence(xs, top, bottom)` | 時間の線 → `msg(a, b, y, 名前, { back, main, async })` |
+| `sequence(xs, top, bottom)` | 時間の線 → `msg(a, b, y, 名前, { back, main, async })` `play()` |
 | `lanes(x, y, w, h, 担当[])` | レーン → `{ y: レーンの中心, x: 中身の左端, r: 右端 }` |
 | `layers(x, y, w, h, 層[], { main })` | 積んだ層 → 中身を置く場所 `[{ x, y, w, h, cy }]` |
 | `branch([x, y], [[x, y], …])` | 親の下辺から子の上辺への枝 |
 | `quadrant(x, y, w, h, { xl, yl, hi })` | 2本の軸と注目の象限 → `pt(u, v)`（0〜1 を座標に） |
 | `gantt(x, y, w, 列[], 行[])` | 時間の列と作業の行 → `bar(行, 始, 終, { main })` `mark(行, 位置)` |
 | `axis(x1, x2, y, 目盛り[])` | 時間の軸 → 目盛りの x |
-| `ring(cx, cy, rx, ry, n)` | 回る矢印 → 段の中心（上から時計回り） |
+| `ring(cx, cy, rx, ry, n)` | 回る矢印 → 段の中心（上から時計回り）。`.play()` で動かす |
+| `play([道, …], { speed, hold, rest })` | 動く印（5章「動かす」）。道は矢印の戻り値の並び |
 | `pyramid(x, b, w, h, n, { main })` | 段 → 上からの段 `[{ x, y, w }]` |
 
 **形と線**
@@ -287,8 +309,8 @@ OK:       注目の2つの色を #1a8f3c に
 |---|---|
 | `box(x, y, w, h, 文字, { role, sub, accent })` / `cylinder(x, y, w, h, 文字)` | 箱と円柱。`x, y` は左上。`accent` は `'blue'` `'red'` `'green'` |
 | `state(x, y, 文字, { w, role })` / `dot(x, y)` / `diamond(x, y, w, h, 文字)` | 状態・始まりの点・分岐 |
-| `arrow([[x, y], …], { strokeWidth, head, strokeLineDash })` | 矢印。2点で直線、3点以上で曲線 |
-| `elbow([[x, y], …])` | 折れ線の矢印 |
+| `arrow([[x, y], …], { strokeWidth, head, strokeLineDash })` | 矢印。2点で直線、3点以上で曲線。→ 通過点 |
+| `elbow([[x, y], …])` | 折れ線の矢印。→ 通過点 |
 | `heading(x, y, 文字, { size, anchor })` / `sign(x, y, 文字)` / `T(x, y, 文字, { size, anchor, fill, halo })` | 見出し（文字だけ）・札・文字 |
 | `L` `R` `O` `P` `PL` `PG` `RH` | 線・四角・円・パス・折れ線・多角形・白を敷いた四角 |
 
@@ -375,6 +397,12 @@ OK:       注目の2つの色を #1a8f3c に
 - 配置で分かる関係に、線を引いていないか
 - 形や色で分かることに、名前を付けていないか
 - 構造図も、文字をすべて外して関係が読めるか。読めなければ、文章を箱に入れただけ
+
+**動く図**
+
+- `--at=<秒>` で、道ごとに2〜3コマを書き出して見る。印が名前や記号を隠していないか
+- 道の順が、見出しの結論と合っているか（結論の道が1周目）。1周が10秒以内か
+- 印を消した静止図だけで読めるか。読めなければ、動かす前に図を直す
 
 **中身**
 

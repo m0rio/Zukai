@@ -12,7 +12,8 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const nm = path.join(root, 'node_modules');
 const noText = process.argv.includes('--no-text');
-const [src, out, argW, argH] = process.argv.slice(2).filter(a => a !== '--no-text');
+const atArg = process.argv.find(a => a.startsWith('--at='));
+const [src, out, argW, argH] = process.argv.slice(2).filter(a => a !== '--no-text' && a !== atArg);
 if (!src || !out) { console.error('usage: node scripts/render.mjs <in.html> <out.png> [width] [height] [--no-text]'); process.exit(2); }
 
 const chrome = [process.env.CHROME_PATH, '/usr/bin/google-chrome', '/usr/bin/chromium', '/usr/bin/chromium-browser',
@@ -56,6 +57,8 @@ const w = +(argW || box?.w || 1200), h = +(argH || box?.h || 630);
 await page.setViewport({ width: w, height: h, deviceScaleFactor: 2 });
 const hand = await page.evaluate(() => [...document.fonts].some(f => /Yusei Magic/.test(f.family) && f.status === 'loaded'));
 const count = await page.evaluate(() => { const t = [...document.querySelectorAll('svg text')].map(e => e.textContent.replace(/\s/g, '')).filter(Boolean); return { texts: t.length, chars: t.join('').length }; });
+// 動く図は、印を消した静止図で書き出す。--at=<秒> で、その時刻の絵にする
+await page.evaluate(t => { if (window.Zukai?.seek) t == null ? window.Zukai.still() : window.Zukai.seek(t); }, atArg ? +atArg.slice(5) : null);
 if (noText) await page.addStyleTag({ content: 'svg text{visibility:hidden}' });
 await page.screenshot({ path: out, clip: { x: 0, y: 0, width: w, height: h } });
 await browser.close();
