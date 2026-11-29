@@ -78,6 +78,12 @@ npm install
 node scripts/render.mjs examples/sequence.html out.png
 ```
 
+文字を消して書き出し、図だけで伝わるかを確かめる（文字抜きテスト。SKILL.md 7章）。結果の `chars` は文字数。
+
+```sh
+node scripts/render.mjs examples/scene.html out-notext.png --no-text
+```
+
 書き出しのときは、CDN の読み込みをこのリポジトリと `node_modules` のファイルに差し替えるので、ネットワークが無くても動く。
 
 ## 色と書体
