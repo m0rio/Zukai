@@ -20,6 +20,7 @@
 - どうつながるか：コンセプトマップ／比較図（形や順番の違い。数値の違いは表）
 - どう進むか：流れ図（担当1つ）／スイムレーン（受け渡し）／シーケンス図（やり取りの順）／状態遷移図（1つの物の状態）／循環図／工程表（期間）／年表（時点）
 - どこに位置するか：4象限
+- コードのどこを見るか：コード（注目する行・変える行・図との対応）
 - 誰がどうなるか：情景図（人と小道具の場面）
 解説・導入は情景図、設計の確認は構造図。設計の確認を比喩で代用しない。
 
@@ -39,6 +40,7 @@
 - 実物（スマホ・硬貨など）は黒の輪郭に実物の色。AWS などの公式アイコンは形も色も変えない。
 - 線は太さ2.5、要の矢印は4.5。塗りは斜線。影・グラデーション・角丸なし。地は白。
 - 文字は Yusei Magic（無ければ Noto Sans JP）、黒。15px 以上、スライドは28px 以上。斜線の上は白い縁取り。見出しは文字だけで、マーカーや下線を引かない。
+- コード：白い紙に Yusei Magic で書き、構文の色分けはしない。青のマーカー＝注目する行、赤と −＝消す行、緑と +＝足す行。図とつなぐ行だけ黒、ほかは grey にして、行から図の形へ矢印を引く。マーカーは話題にする行だけ。
 - 表・本文は手描きにしない。絵文字・感嘆符は使わない。文章は結論を先に、短く。
 
 ## 6. 手段
@@ -58,7 +60,7 @@
 - 文字切れ・重なりがないか。文字と線の間に8px 以上の空き。aria-label に図の内容を1文で書いたか。
 
 ## 9. ひな形
-外部読込なしで手描き風に描く関数。`const z=Z(svg要素, 幅, 高さ)` で使う。座標は px。box と cyl の x, y は左上、person の b は足元。
+外部読込なしで手描き風に描く関数。`const z=Z(svg要素, 幅, 高さ)` で使う。座標は px。box・cyl・code の x, y は左上、person の b は足元。`code(x,y,行[],{focus,del,add,only})` は行番号（1から）の配列で印を付け、行の位置 `{x,y,r}` の配列を返す。
 
 ```js
 const Z=(svg,W,H)=>{const NS='http://www.w3.org/2000/svg',C={ink:'#1a1a1a',grey:'#7d7d7d',blue:'#1d5fd1',red:'#d6332a',green:'#1a8f3c',white:'#fff',glass:'#cfe6f7'},F="'Yusei Magic','Noto Sans JP','Yu Gothic','Meiryo',sans-serif";
@@ -75,7 +77,11 @@ const arrow=(a,b,c,d,o={})=>{L(a,b,c,d,o);const t=Math.atan2(d-b,c-a),h=o.head||
 const elbow=(p,o={})=>p.slice(1).forEach((q,i)=>(i<p.length-2?L:arrow)(p[i][0],p[i][1],q[0],q[1],o));
 const person=(x,b,o={})=>{const s=o.s||1,c=o.side?C.grey:C.ink,id='p'+cid++,d=`M${x-42*s} ${b}C${x-42*s} ${b-58*s} ${x+42*s} ${b-58*s} ${x+42*s} ${b}Z`;el('path',{d},el('clipPath',{id}));hatch(x-42*s,b-50*s,84*s,50*s,c,5,id);el('path',{d,fill:'none',stroke:c,'stroke-width':2.5});el('circle',{cx:x,cy:b-66*s,r:18*s,fill:C.white,stroke:c,'stroke-width':2.5})};
 const mark=(x,y,k)=>{const c={ok:C.green,ng:C.red}[k];el('circle',{cx:x,cy:y,r:14,fill:C.white,stroke:c,'stroke-width':2.5});k==='ok'?(L(x-7,y,x-2,y+6,{c,once:1}),L(x-2,y+6,x+8,y-6,{c,once:1})):(L(x-6,y-6,x+6,y+6,{c,once:1}),L(x+6,y-6,x-6,y+6,{c,once:1}))};
-return{C,L,T,hatch,rect,box,cyl,arrow,elbow,person,mark}};
+const code=(x,y,ls,o={})=>{const H=30,w=o.w||Math.max(...ls.map(s=>s.length))*10+80,h=ls.length*H+36,is=(k,n)=>!!o[k]&&o[k].includes(n);let no=0;el('rect',{x,y,width:w,height:h,fill:C.white});rect(x,y,w,h,{w:2});
+return ls.map((s,i)=>{const n=i+1,cy=y+33+H*i,d=is('del',n),a=is('add',n),c=d?C.red:a?C.green:is('focus',n)?C.blue:'',t=s.trimStart(),tx=x+48+(s.length-t.length)*6.5;d||no++;
+if(c)el('rect',{x:x+40,y:cy-12,width:w-52,height:24,fill:c,opacity:.2});T(x+32,cy,d?'−':a?'+':no,{size:d||a?22:15,anchor:'end',fill:d||a?c:C.grey});
+T(tx,cy,t,{size:17,fill:!c&&(t.startsWith('//')||o.only&&!is('only',n))?C.grey:C.ink});return{x:tx,y:cy,r:x+w+10}})};
+return{C,L,T,hatch,rect,box,cyl,arrow,elbow,person,mark,code}};
 ```
 
 使い方：`z.box(x,y,w,h,'名前',{role:'main'|'scope'|'ext',accent:'blue'|'red'|'green'})`／`z.cyl(x,y,w,h,'名前')`／`z.arrow(x1,y1,x2,y2,{dash:'9 7'})`／`z.elbow([[x,y],…])`／`z.person(x,b,{side:1})`／`z.mark(x,y,'ok'|'ng')`／`z.T(x,y,'文字',{size,anchor:'middle',halo:1})`。

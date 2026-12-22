@@ -31,6 +31,14 @@
   // 前の絵柄の名前でも引けるようにする
   Object.assign(THEME, { navy: THEME.ink, onNavy: THEME.onInk, sky: THEME.blue, navySoft: THEME.glass, marker: THEME.light });
   const FONT = "'Yusei Magic','Noto Sans JP','Noto Sans CJK JP',sans-serif";
+  // コード（code）用。Yusei Magic の半角の字幅（0x20〜0x7e、1em を 100 として）。マーカーと矢印を文字の端に合わせるために使う
+  const ADV = [38, 31, 50, 69, 57, 50, 50, 31, 50, 50, 42, 50, 31, 50, 28, 53, 59, 40, 55, 56, 61, 54, 58, 57, 60, 55, 33, 33, 50, 50, 50, 54,
+    83, 58, 59, 63, 62, 54, 54, 64, 65, 40, 58, 59, 54, 71, 64, 66, 58, 67, 58, 57, 54, 60, 56, 71, 60, 60, 60, 50, 50, 50, 50, 50,
+    50, 57, 59, 56, 59, 56, 44, 59, 58, 31, 30, 55, 30, 79, 57, 55, 59, 59, 47, 55, 43, 57, 50, 76, 57, 57, 55, 50, 50, 50, 50];
+  // コードで太くする語（言語を問わず、よく出るもの。図ごとに keywords で替えられる）
+  const KEYWORDS = ('async await function const let var if else return for while do of in new throw try catch finally import from export default '
+    + 'class extends switch case break continue yield def elif lambda with as pass raise except func go defer struct interface package '
+    + 'fn pub mut impl match public private static void').split(' ');
   // 文字幅の見積もり（全角=1、半角=0.6）
   const tw = (s, size) => [...String(s)].reduce((n, ch) => n + (ch.charCodeAt(0) < 0x2000 ? 0.6 : 1), 0) * size;
 
@@ -543,6 +551,72 @@
       if (label) T(x, y + 1, label, { size: (o && o.size) || 17, anchor: 'middle' });
     };
 
+    // ── コード ──
+    // 印刷した紙のコードに、ペンで書き込む。x, y は左上。lines は1行ずつの文字列。幅は文字に合わせて決まる（w で固定）。
+    // { focus: [行…] 青のマーカー＝注目, del: [行…] 赤と −＝消す, add: [行…] 緑と +＝足す, only: [行…] この行だけ黒（ほかは灰）,
+    //   start: 最初の行番号, numbers: false で行番号なし, comment: コメントの始まり（既定 '//'）, keywords: 太くする語, size, w }
+    // 行は lines の何番目か（1から）。構文の色分けはしない（キーワードを太く、コメントを灰にするだけ）。
+    // → { line(n): { x: 文字の左端, y: 行の中心, r: 文字の右端から少し空けた所 }, x, y, w, h, bottom }
+    const code = (x, y, lines, o) => {
+      o = o || {};
+      const size = o.size || 17, LH = Math.round(size * 1.75), pad = 18, nsize = Math.max(15, size - 2);
+      const has = (k, n) => !!o[k] && o[k].includes(n);
+      const kw = new Set(o.keywords || KEYWORDS), cm = o.comment || '//';
+      const gut = o.numbers === false && !o.del && !o.add ? 20 : 30 + String((o.start || 1) + lines.length).length * nsize * 0.62;
+      const len = s => [...s].reduce((n, ch) => { const c = ch.charCodeAt(0); return n + (c >= 32 && c < 127 ? ADV[c - 32] / 100 : c < 0x2000 ? 0.6 : 1); }, 0) * size;
+      const w = o.w || Math.max(...lines.map(len)) + gut + 30, h = lines.length * LH + pad * 2;
+      RH(x, y, w, h, Object.assign(solid(C.raised), { strokeWidth: 2 }));
+      const put = (tx, ty, parts, fs, anchor) => {
+        const t = document.createElementNS(NS, 'text');
+        t.setAttribute('x', tx); t.setAttribute('y', ty); t.setAttribute('font-family', FONT); t.setAttribute('font-size', fs);
+        t.setAttribute('text-anchor', anchor); t.setAttribute('dominant-baseline', 'central');
+        t.setAttribute('xml:space', 'preserve'); t.setAttribute('style', 'white-space:pre');
+        for (const [s, fill, bold] of parts) {
+          const sp = document.createElementNS(NS, 'tspan');
+          sp.setAttribute('fill', fill); if (bold) sp.setAttribute('font-weight', 700);
+          sp.textContent = s; t.appendChild(sp);
+        }
+        return add(t);
+      };
+      // 1行を、[文字, 色, 太字] の並びに分ける。文字列の中はキーワードもコメントも見ない
+      const split = (src, ink) => {
+        const parts = [], push = (s, fill, bold) => { if (s) parts.push([s, fill, bold]); };
+        let i = 0, plain = '';
+        while (i < src.length) {
+          const ch = src[i];
+          if (src.startsWith(cm, i)) { push(plain, ink); plain = ''; push(src.slice(i), C.grey); i = src.length; break; }
+          if (ch === '"' || ch === "'" || ch === '`') {
+            let j = i + 1; while (j < src.length && src[j] !== ch) j += src[j] === '\\' ? 2 : 1;
+            plain += src.slice(i, j + 1); i = j + 1; continue;
+          }
+          const m = /^[A-Za-z_$][\w$]*/.exec(src.slice(i));
+          if (m) {
+            if (kw.has(m[0])) { push(plain, ink); plain = ''; push(m[0], ink, ink === C.ink); } else plain += m[0];
+            i += m[0].length; continue;
+          }
+          plain += ch; i++;
+        }
+        push(plain, ink);
+        return parts;
+      };
+      const pos = []; let no = (o.start || 1) - 1;
+      lines.forEach((src, i) => {
+        const n = i + 1, cy = y + pad + LH * i + LH / 2;
+        const col = has('del', n) ? C.red : has('add', n) ? C.green : has('focus', n) ? C.blue : null;
+        const x0 = x + gut, x1 = x0 + len(src), lead = len(src.match(/^\s*/)[0]);
+        if (col) {                                           // マーカー：太いペンで1回なぞる
+          const m = L(x0 + lead - 8, cy, Math.max(x1, x0 + lead + 24) + 8, cy, { stroke: col, strokeWidth: LH - 6, roughness: 0.9, bowing: 0.6 });
+          m.setAttribute('opacity', 0.2);
+        }
+        if (!has('del', n)) no++;
+        const mark = has('del', n) || has('add', n), sign = has('del', n) ? '−' : has('add', n) ? '+' : o.numbers === false ? '' : String(no);
+        if (sign) put(x0 - 16, cy, [[sign, mark ? col : C.grey]], mark ? size + 5 : nsize, 'end');
+        put(x0, cy, split(src, !col && o.only && !o.only.includes(n) ? C.grey : C.ink), size, 'start');
+        pos.push({ x: x0 + lead, y: cy, r: x1 + 12 });
+      });
+      return { line: n => pos[n - 1], x, y, w, h, bottom: y + h };
+    };
+
     // ── 動き（頼まれたときだけ）──
     // 図は完成形のまま、印が1つ、線の上を順に進んで繰り返す。線が途切れる所（箱の中）では印を消し、名前を隠さない。
     // routes: 道（区間の配列。区間は通過点の配列）。道を複数渡すと、1周ごとに次の道へ替わる（3本まで）。
@@ -720,7 +794,7 @@
       person, figure, robot, crate, conveyor, queue, stack, desk, monitor, gate, board, doc, clipboard, lock, magnifier, lamp, bars, phone, safe,
       mark, cloud, bank, coin, mail, calendar, key, shield, bug, flag, bulb, icon,
       motion, sun, moon, scale, bridge, shelf,
-      box, cylinder, state, dot, diamond,
+      box, cylinder, state, dot, diamond, code,
       play, cols, sequence, lanes, layers, branch, quadrant, gantt, axis, ring, pyramid,
     };
   }

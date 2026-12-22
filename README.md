@@ -29,6 +29,7 @@
 | | 状態遷移図 / 循環図 | [state](examples/state.png) / [loop](examples/loop.png) |
 | | 工程表 / 年表 | [gantt](examples/gantt.png) / [timeline](examples/timeline.png) |
 | どこに位置するか | 4象限 | [quadrant](examples/quadrant.png) |
+| コードのどこを見るか | コード | [code](examples/code.png) |
 | 誰がどうなるか | 情景図 | [scene](examples/scene.png) / [before-after](examples/before-after.png) |
 
 ![シーケンス図の見本](examples/sequence.png)
