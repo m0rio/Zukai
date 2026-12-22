@@ -1,8 +1,22 @@
 {
   "name": "zukai",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "private": true,
-  "description": "Zukai: 図解を主、文章を従にするスキルと、手描き風の部品・型の骨組み",
+  "description": "Zukai: 図解を主、文章を従にする Claude 用スキルと、手描き風の図の部品・型の骨組み",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/m0rio/Zukai.git"
+  },
+  "homepage": "https://github.com/m0rio/Zukai#readme",
+  "keywords": [
+    "diagram",
+    "hand-drawn",
+    "roughjs",
+    "svg",
+    "claude-skill",
+    "図解"
+  ],
   "type": "module",
   "scripts": {
     "render": "node scripts/render.mjs",

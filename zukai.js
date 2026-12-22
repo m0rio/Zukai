@@ -1,7 +1,8 @@
 /*! Zukai parts — rough.js の上に載せる手描き風の部品集
  *  使い方: const z = Zukai.create(svg, { width: 1200, height: 630 }); z.person(150, 480);
  *  先に rough.js（4.6.6）を読み込んでおく。色と線の値は SKILL.md 4章と同じ。
- *  絵柄はホワイトボードの手書き：白地に黒、差し色は赤・青・緑、実物は実物の色、公式アイコンは zukai-icons.js。 */
+ *  絵柄はホワイトボードの手書き：白地に黒、差し色は赤・青・緑、実物は実物の色、公式アイコンは zukai-icons.js。
+ *  MIT License — https://github.com/m0rio/Zukai */
 (function (g) {
   const NS = 'http://www.w3.org/2000/svg';
   const THEME = {
