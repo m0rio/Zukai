@@ -214,7 +214,7 @@
       for (let i = 0; i < n; i++) {
         const dx = (i % 2 ? 8 : 0) + ((i * 7) % 5) - 2, y = b - (i + 1) * h;
         RH(x + dx, y, w, h, Object.assign(solid(C.raised), { strokeWidth: 2 }));
-        if (o.labelAt && o.labelAt.includes(i)) T(x + dx + 22, y + h / 2 + 1, o.label, { size: 11, fill: C.grey });
+        if (o.labelAt && o.labelAt.includes(i)) T(x + dx + 22, y + h / 2 + 1, o.label, { size: 15, fill: C.grey });
       }
     };
     // 机。y: 天板
@@ -295,14 +295,19 @@
       PG(shade, o.on ? solid(C.body) : Object.assign(solid(C.raised), { strokeWidth: 2 }));
       if (o.on) O(x, y + drop + 21, 9, { strokeWidth: 1.5, roughness: 0.5, fill: C.light, fillStyle: 'solid' });
     };
-    // 棒グラフ。x: 左、b: 底、vals: 高さ（px）、{ w, gap, main: 主役の番号, labels: [上の数字] }
+    // 棒グラフ。x: 左、b: 底、vals: 高さ（px）、{ w, gap, main: 主役の番号, labels: [上の数字], over: [赤くする番号], limit: 限度の線の高さ（px）, limitLabel: 線の名前, base: 底の線を引く }
     const bars = (x, b, vals, o) => {
-      o = o || {}; const w = o.w || 30, gap = o.gap == null ? 10 : o.gap;
+      o = o || {}; const w = o.w || 30, gap = o.gap == null ? 10 : o.gap, span = vals.length * (w + gap) - gap;
+      if (o.base) L(x - 12, b, x + span + 12, b, { strokeWidth: 2 });
       vals.forEach((v, i) => {
-        const bx = x + i * (w + gap);
-        RH(bx, b - v, w, v, i === o.main ? hach(C.ink, 3.5) : Object.assign(hach(C.grey, 5), { stroke: C.grey }));
+        const bx = x + i * (w + gap), over = o.over && o.over.includes(i);
+        RH(bx, b - v, w, v, over ? Object.assign(hach(C.red, 5), { stroke: C.red }) : i === o.main ? hach(C.ink, 3.5) : Object.assign(hach(C.grey, 5), { stroke: C.grey }));
         if (o.labels) T(bx + w / 2, b - v - 14, o.labels[i], { size: o.size || 16, anchor: 'middle' });
       });
+      if (o.limit) {
+        L(x - 18, b - o.limit, x + span + 18, b - o.limit, { strokeWidth: 2, strokeLineDash: [7, 6], roughness: 0.6 });
+        if (o.limitLabel) T(x - 14, b - o.limit - 18, o.limitLabel, { size: 15, fill: C.grey });
+      }
     };
 
     // ── 記号と、物のアイコン ──
@@ -475,7 +480,7 @@
       if (!ic) {
         console.error('Zukai: アイコン ' + name + ' が無い（zukai-icons.js を読み込む。一覧は icons.json）');
         R(x - size / 2, y - size / 2, size, size, { stroke: C.grey, strokeWidth: 2, strokeLineDash: [6, 5] });
-        T(x, y, name, { size: 12, anchor: 'middle', fill: C.grey });
+        T(x, y, name, { size: 15, anchor: 'middle', fill: C.grey });
       } else {
         const k = size / Math.max(ic.w, ic.h), w = ic.w * k, h = ic.h * k;
         const im = document.createElementNS(NS, 'image');
@@ -550,6 +555,75 @@
       const p = [[x, y - h / 2], [x + w / 2, y], [x, y + h / 2], [x - w / 2, y]];
       add(rc.polygon(p, under())); PG(p, solid(C.raised));
       if (label) T(x, y + 1, label, { size: (o && o.size) || 17, anchor: 'middle' });
+    };
+
+    // ── 全体図の部品（面を分け、箱の中に小さな図を描く。SKILL.md 6章「全体図」）──
+    // 面（全体図の1区画）。細い黒枠と、左上の名前。枠は箱より細くして、中身を先に見せる。x, y: 左上 → 名前の下の、中身を置く場所 { x, y, w, h, cx, cy }
+    const zone = (x, y, w, h, label, o) => {
+      o = o || {}; const size = o.size || 20, top = label ? size + 26 : 0;
+      R(x, y, w, h, { strokeWidth: 1.5, roughness: 0.9 });
+      if (label) T(x + 18, y + 27, label, { size });
+      return { x, y: y + top, w, h: h - top, cx: x + w / 2, cy: y + top + (h - top) / 2 };
+    };
+    // 帯つきの箱。上の帯に名前、下に小さな図を置く。x, y: 左上、{ main: 主役（帯が黒ベタ）, band: 帯の高さ, size } → 小さな図を置く場所 { x, y, w, h, cx, cy }
+    const card = (x, y, w, h, label, o) => {
+      o = o || {}; const band = o.band || 44, size = o.size || 20;
+      RH(x, y, w, h, solid(C.raised));
+      if (o.main) R(x, y, w, band, solid(C.ink));
+      else L(x, y + band, x + w, y + band, { strokeWidth: 2 });
+      T(x + w / 2, y + band / 2 + 1, label, { size, anchor: 'middle', fill: o.main ? C.onInk : C.ink });
+      return { x, y: y + band, w, h: h - band, cx: x + w / 2, cy: y + band + (h - band) / 2 };
+    };
+    // 帯のゲージ（しきい値を境に、通る・止まるが分かれる量）。x: 左、y: 帯の中心、w: 幅、
+    // { at: しきい値の位置（0〜1）, h, ok: [通る粒の位置…], ng: [止まる粒の位置…], label: しきい値の名前 } → { x(u): 位置を座標に, at: しきい値の x }
+    const gauge = (x, y, w, o) => {
+      o = o || {}; const h = o.h || 30, tx = x + w * (o.at == null ? 0.7 : o.at);
+      RH(x, y - h / 2, tx - x, h, Object.assign(hach(C.green, 6), { stroke: C.green, strokeWidth: 2 }));
+      RH(tx, y - h / 2, x + w - tx, h, Object.assign(hach(C.red, 6), { stroke: C.red, strokeWidth: 2 }));
+      L(tx, y - h / 2 - 16, tx, y + h / 2 + 16, { strokeWidth: 4, roughness: 0.6 });
+      const pip = (u, col, sw) => O(x + w * u, y, h * 0.57, { fill: C.raised, fillStyle: 'solid', stroke: col, strokeWidth: sw, roughness: 0.6 });
+      (o.ok || []).forEach(u => pip(u, C.ink, 2)); (o.ng || []).forEach(u => pip(u, C.red, 2.5));
+      if (o.label) T(tx, y - h / 2 - 32, o.label, { size: 15, anchor: 'middle' });
+      return { x: u => x + w * u, at: tx };
+    };
+    // 粒の列（数えられる物）。同じ物は、図の中で同じ粒にする。x: 最初の粒の中心、y: 中心、n: 個数、{ gap: 中心の間隔, d: 直径, color: 'red' 'green' 'blue' 'grey' }
+    const dots = (x, y, n, o) => {
+      o = o || {}; const d = o.d || 30, gap = o.gap || d + 22, col = (o.color && C[o.color]) || C.ink;
+      for (let i = 0; i < n; i++) O(x + i * gap, y, d, { fill: C.raised, fillStyle: 'solid', stroke: col, strokeWidth: col === C.ink ? 2 : 2.5, roughness: 0.7 });
+    };
+    // 止まった道。赤い破線の矢印。止まった所（道の始まり）に × を付ける。pts は通過点（折れ線）。
+    // { cross: false で × なし（止まるのではなく、例外として渡すだけの道） } → 通過点
+    const stop = (pts, o) => {
+      o = o || {};
+      elbow(pts, { stroke: C.red, strokeLineDash: [9, 7] });
+      if (o.cross !== false) {
+        const [p, q] = pts, len = Math.hypot(q[0] - p[0], q[1] - p[1]) || 1, k = Math.min(0.5, 30 / len);
+        mark(p[0] + (q[0] - p[0]) * k, p[1] + (q[1] - p[1]) * k, 'cross', { s: 0.55 });
+      }
+      return pts;
+    };
+    // 凡例。語だけを、図の隅に小さく置く。x: 左、y: 中心、items: [[線の種類, 語], …]
+    // 線の種類：'line' 黒の実線 / 'dash' 黒の破線 / 'ok' 緑の実線 / 'stop' 赤の破線 / 'blue' 青の実線 / 'back' 灰の細い実線
+    const legend = (x, y, items, o) => {
+      o = o || {}; const size = o.size || 15;
+      const st = { line: {}, dash: { strokeLineDash: [9, 7] }, ok: { stroke: C.green, strokeWidth: 3 }, stop: { stroke: C.red, strokeLineDash: [9, 7] },
+        blue: { stroke: C.blue, strokeWidth: 3 }, back: { stroke: C.grey, strokeWidth: 2 } };
+      let cx = x;
+      items.forEach(([kind, s]) => {
+        L(cx, y, cx + 44, y, Object.assign({ roughness: 0.8 }, st[kind]));
+        T(cx + 54, y + 1, s, { size });
+        cx += 54 + tw(s, size) + 34;
+      });
+    };
+    // 拡大。全体の中の一部 from [x, y, w, h] を青の破線で囲み、拡大した面 to [x, y, w, h] の近い2つの角へ細い線を引く。
+    // 面 to は zone で描く。この図では、青を「拡大している所」にだけ使う
+    const zoom = (from, to) => {
+      const [fx, fy, fw, fh] = from, [tx, ty, tW, tH] = to, ln = { stroke: C.blue, strokeWidth: 1.5, roughness: 0.6 };
+      R(fx, fy, fw, fh, { stroke: C.blue, strokeWidth: 2, strokeLineDash: [7, 6], roughness: 0.8 });
+      if (tx >= fx + fw) { L(fx + fw, fy, tx, ty, ln); L(fx + fw, fy + fh, tx, ty + tH, ln); }
+      else if (tx + tW <= fx) { L(fx, fy, tx + tW, ty, ln); L(fx, fy + fh, tx + tW, ty + tH, ln); }
+      else if (ty >= fy + fh) { L(fx, fy + fh, tx, ty, ln); L(fx + fw, fy + fh, tx + tW, ty, ln); }
+      else { L(fx, fy, tx, ty + tH, ln); L(fx + fw, fy, tx + tW, ty + tH, ln); }
     };
 
     // ── コード ──
@@ -796,6 +870,7 @@
       mark, cloud, bank, coin, mail, calendar, key, shield, bug, flag, bulb, icon,
       motion, sun, moon, scale, bridge, shelf,
       box, cylinder, state, dot, diamond, code,
+      zone, card, gauge, dots, stop, legend, zoom,
       play, cols, sequence, lanes, layers, branch, quadrant, gantt, axis, ring, pyramid,
     };
   }

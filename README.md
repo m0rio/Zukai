@@ -7,11 +7,11 @@
 | ファイル | 中身 |
 |---|---|
 | [`SKILL.md`](SKILL.md) | スキルの本体。原則・型の選び方・絵柄・部品の一覧 |
-| [`zukai.js`](zukai.js) | [rough.js](https://github.com/rough-stuff/rough) の上に載せた部品（人・小道具・箱・コード）と、型の骨組み |
+| [`zukai.js`](zukai.js) | [rough.js](https://github.com/rough-stuff/rough) の上に載せた部品（人・小道具・箱・コード・全体図の面と小さな図）と、型の骨組み |
 | [`zukai-icons.js`](zukai-icons.js) | 公式アイコン（AWS・言語・ツール） |
 | [`examples/`](examples) | 型ごとの見本。絵のコードは `.js`、`.html` はそれを読み込む枠 |
 | [`templates/scene.html`](templates/scene.html) | 図を描き始めるためのひな形 |
-| [`scripts/render.mjs`](scripts/render.mjs) | HTML の図を PNG に書き出す |
+| [`scripts/render.mjs`](scripts/render.mjs) | HTML の図を PNG に書き出し、文字の重なり・はみ出し・小さい文字を検査する |
 
 ## 使い方
 
@@ -51,7 +51,7 @@ s.msg(1, 2, 320, '出金・入金', { main: true });
 
 ## 見本
 
-題材はすべて、架空のスマホ銀行の「振込」。同じ題材でも、問いが変わると形が変わる。
+基本の見本の題材は、架空のスマホ銀行の「振込」。同じ題材でも、問いが変わると形が変わる。全体図の見本は、構成ごとに題材を変えている。
 
 | 問い | 型 | 見本 |
 |---|---|---|
@@ -64,8 +64,19 @@ s.msg(1, 2, 320, '出金・入金', { main: true });
 | どこに位置するか | 4象限 | [quadrant](examples/quadrant.png) |
 | コードのどこを見るか | コード | [code](examples/code.png) |
 | 誰がどうなるか | 情景図 | [scene](examples/scene.png) / [before-after](examples/before-after.png) |
+| 全体で何が起きるか | 全体図（流れ / 対比 / 拡大） | [overview-flow](examples/overview-flow.png) / [overview-compare](examples/overview-compare.png) / [overview-zoom](examples/overview-zoom.png) |
 
 ![シーケンス図の見本](examples/sequence.png)
+
+### 全体図
+
+資料の要になる図は、問い1つを2〜4つの面に分け、箱の中に小さな図を描いて作り込む。絵柄は手書きのまま。構成は、流れ・対比・拡大の3つ。
+
+![全体図の見本：流れ](examples/overview-flow.png)
+
+![全体図の見本：対比](examples/overview-compare.png)
+
+![全体図の見本：拡大](examples/overview-zoom.png)
 
 ### コード
 
@@ -109,13 +120,20 @@ node scripts/render.mjs examples/flow-play.html out-3s.png --at=3      # 動く�
 
 CDN の読み込みは、このリポジトリと `node_modules` のファイルに差し替わるので、ネットワークが無くても動く。Chrome の場所は `CHROME_PATH` で渡せる。
 
+書き出すたびに、SVG を検査する。結果の `check` に、見つけた場所が入る。
+
+| `check` | 見つけるもの | 扱い |
+|---|---|---|
+| `overlap` / `clip` / `small` | 文字どうしの重なり / 画面からのはみ出し / 15px より小さい文字 | 失敗で終わる |
+| `through` | 線が文字を貫いている疑い | 警告だけ |
+
 ## 開発
 
 部品や型を足す・直すとき。
 
 1. `zukai.js` に関数を足し、`create` の戻り値に加える。型の骨組みは、型の決まりだけを描いて位置を返す。中身までは描かない。
 2. 部品は `examples/parts.js` に、型は `examples/<型>.js` と `.html` に見本を足す。
-3. `npm run examples` で全部を書き出し、目で確認する。
+3. `npm run examples` で全部を書き出し、目で確認する。機械の検査で失敗した図は、`check` の場所を直す。
 4. `SKILL.md` の2章（型）か6章（関数）の表に1行足す。
 
 公式アイコンを足すときは、`icons.json` に1行足して `npm run icons`。
@@ -126,6 +144,7 @@ jsDelivr は `@main` の中身を最大12時間キャッシュする。push し�
 
 - 加藤雄士「体系図を活用した教授法に関する一考察」（知識の構造化＝知識化＋関連付け）
 - [diagram-design](https://github.com/cathrynlavery/diagram-design)（MIT、Cathryn Lavery）。型の骨組みと、削るテストの考え方を参考にした
+- [cns-skills](https://github.com/daydayup-xq/cns-skills) と [CNS Paper Figure Gallery](https://github.com/daydayup-xq/cns-paper-figure-gallery)（XQ）。全体図の構成（面の分け方・箱の中の小さな図）と、機械の検査・文脈なしのレビューの考え方を参考にした。コード・文章・画像は使っていない
 - [rough.js](https://github.com/rough-stuff/rough) 4.6.6（MIT）
 - [Yusei Magic](https://github.com/tanukifont/YuseiMagic)（SIL Open Font License）。同梱せず、Google Fonts から読み込む
 - [aws-icons](https://github.com/MKAbuMattar/aws-icons)（MIT。中身は AWS Architecture Icons）、[gilbarbara/logos](https://github.com/gilbarbara/logos)（CC0）。`zukai-icons.js` を作るときに使う

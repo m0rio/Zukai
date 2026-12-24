@@ -1,6 +1,6 @@
 // parts の見本。HTML 側に <svg id="s"> を置き、rough.js と zukai.js の後に読み込む。
-document.getElementById('s').setAttribute('aria-label', 'Zukai の部品の見本。人、ロボット、箱、スマホ、金庫、作業キュー、書類の山、机とモニタ、検査ゲート、設計ボード、書類、チェックリスト、鍵、虫眼鏡、照明、棒グラフ、見出し、札、矢印、構造図の箱、円柱、状態、分岐、コンベア、動く人のポーズ、太陽と月、動きの線、閉じたゲート、天秤、棚、橋。');
-const z = Zukai.create(document.getElementById('s'), { width: 1200, height: 2230 }), C = z.C;
+document.getElementById('s').setAttribute('aria-label', 'Zukai の部品の見本。人、ロボット、箱、スマホ、金庫、作業キュー、書類の山、机とモニタ、検査ゲート、設計ボード、書類、チェックリスト、鍵、虫眼鏡、照明、棒グラフ、見出し、札、矢印、構造図の箱、円柱、状態、分岐、コンベア、動く人のポーズ、太陽と月、動きの線、閉じたゲート、天秤、棚、橋、全体図の面、帯つきの箱、ゲージ、粒の列、限度の線のある棒グラフ、止まった道、凡例、拡大。');
+const z = Zukai.create(document.getElementById('s'), { width: 1200, height: 2720 }), C = z.C;
 const cx = [110, 306, 502, 698, 894, 1090];
 const name = (x, y, s) => z.T(x, y, s, { size: 15, anchor: 'middle', fill: C.grey });
 const row = (b, cs) => cs.forEach(i => z.ground(cx[i] - 70, cx[i] + 70, b));
@@ -84,3 +84,20 @@ z.shelf(cx[5], b, { w: 110 }); name(cx[5], b + 26, 'shelf');
 const sc = z.scale(cx[4], b, { s: 0.62, tilt: 1 }); z.crate(sc.left[0], sc.left[1]); z.coin(sc.right[0], sc.right[1], { s: 0.6 }); name(cx[4], b + 26, 'scale { tilt }');
 b = 2110; z.ground(40, 240, b); z.ground(400, 520, b); z.bridge(240, 400, b, { depth: 60 }); z.crate(320, b); name(320, b + 86, 'bridge');
 z.ground(680, 800, b); z.ground(960, 1160, b); z.bridge(800, 960, b, { depth: 60, broken: true }); name(880, b + 86, 'bridge { broken }');
+
+// 全体図の部品（面を分け、箱の中に小さな図を描く）
+b = 2440;
+z.zone(40, b - 190, 250, 190, '面'); name(165, b + 26, 'zone');
+const k1 = z.card(330, b - 190, 230, 190, '帯つきの箱');
+z.bars(k1.x + 54, k1.y + k1.h - 26, [40, 70, 104], { w: 26, gap: 14, over: [2], limit: 86, limitLabel: '限度', base: true });
+name(445, b + 26, 'card / bars { limit, over }');
+const k2 = z.card(600, b - 190, 250, 190, '主役', { main: true });
+z.gauge(k2.x + 30, k2.cy + 14, 190, { at: 0.7, ok: [0.12, 0.34, 0.54], ng: [0.87], label: 'しきい値' });
+name(725, b + 26, 'card { main } / gauge');
+z.dots(916, b - 150, 5, { gap: 50, color: 'red' }); name(1016, b - 108, "dots { color: 'red' }");
+z.stop([[900, b - 50], [1130, b - 50]]); name(1016, b + 26, 'stop');
+b = 2640;
+z.legend(60, b - 60, [['line', '同期'], ['dash', '非同期'], ['ok', '通った'], ['stop', '止まった'], ['back', '返事']]); name(330, b + 26, 'legend');
+z.box(700, b - 120, 90, 50, '全体');
+z.zone(900, b - 150, 260, 150, '拡大した面');
+z.zoom([690, b - 130, 110, 70], [900, b - 150, 260, 150]); name(930, b + 26, 'zoom');
