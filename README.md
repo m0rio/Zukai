@@ -6,7 +6,7 @@
 
 文字だらけの説明は、読んでも構造がつかみにくい。同じ中身を手書き風の図に替えて、読み手が短い時間で分かり、自分の言葉で説明できるようにする。
 
-[何が描けるか](#何が描けるか) ・ [図になるまでの仕組み](#図になるまでの仕組み) ・ [質を上げる工夫](#質を上げる工夫) ・ [使い方](#使い方) ・ [開発](#開発)
+[何が描けるか](#何が描けるか) ・ [図になるまでの仕組み](#図になるまでの仕組み) ・ [質を上げる工夫](#質を上げる工夫) ・ [使い方](#使い方) ・ [リポジトリの構成](#リポジトリの構成) ・ [開発](#開発)
 
 ## 何が描けるか
 
@@ -201,6 +201,16 @@ node scripts/video.mjs --check examples/swimlane-film.html             # 動画�
 
 mp4 と一緒に、字幕（`.srt`）と記録（`.json`。文ごとの時刻と読み）を書き出す。VOICEVOX が動いていなければ、macOS の読み上げを仮の声にする（`--voice=none` で声なし）。声の指定が無ければ、20番（もち子さん）で読む。VOICEVOX の声を使った動画には、声ごとのクレジット表記（「VOICEVOX:もち子(cv 明日葉よもぎ)」など）が要り、使える範囲も声ごとに違う。表記と利用規約の文は、結果と記録に出る。
 
+## リポジトリの構成
+
+正本は、直下の `SKILL.md`（決まり）と `zukai.js`（部品）。フォルダは、見本・道具・測る仕組みに分かれる。
+
+![リポジトリの構成。直下のファイルと、5つのフォルダの中身](docs/readme-tree.png)
+
+- 図に無い直下のファイルは、`README.md`・`LICENSE`・`package.json`・`.gitignore`。
+- `examples/` には、部品の一覧（`parts` `icons` `brand`）もある。
+- `bench/runs/`（ベンチの回ごとの図と答え）は、Git に入れない。
+
 ## 開発
 
 部品や型を足す・直すとき。足す物ごとに、直すファイルの順が決まっている。部品を足したら、見本と決まり（`SKILL.md`）も一緒に直す。
@@ -215,7 +225,7 @@ mp4 と一緒に、字幕（`.srt`）と記録（`.json`。文ごとの時刻と
 | `SKILL.md` の表に1行足す | 型は2章、関数は6章。動画だけの決まりは `VIDEO.md` |
 
 - 公式アイコンは、`icons.json` に1行足して `npm run icons`。
-- この README の図は [`docs/`](docs) にある。`npm run examples` で一緒に書き出す。
+- この README の図（[`docs/`](docs)）も、`npm run examples` で一緒に書き出す。
 - 動く見本の GIF（`docs/readme-play.gif`）は、`sh scripts/gif.sh examples/swimlane-play.html docs/readme-play.gif 16` で作り直す。Python と Pillow が要る。
 - 描き足しの見本の GIF（`docs/readme-film.gif`）は、声なしの動画から作り直す。`node scripts/video.mjs film.mp4 examples/swimlane-film.html --voice=none --size=1280x630` の後に、`ffmpeg -i film.mp4 -filter_complex "fps=8,scale=900:-1:flags=lanczos,split[a][b];[a]palettegen=max_colors=255:stats_mode=full:reserve_transparent=0[p];[b][p]paletteuse=dither=none:diff_mode=rectangle" docs/readme-film.gif`。
 - jsDelivr は `@main` の中身を最大12時間キャッシュする。push した変更が、CDN から読み込む側にすぐ反映されないときがある。
