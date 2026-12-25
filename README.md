@@ -73,7 +73,11 @@ git clone https://github.com/m0rio/Zukai ~/.claude/skills/zukai
 
 ### 部品で自分で描く
 
-HTML に読み込み、骨組みの上に中身に合う形を置く。
+骨組みが位置を返し、部品をその位置に置く。
+
+![コードと、そのコードが描く図](docs/readme-parts.png)
+
+HTML に読み込んで使う。上の図の元になるコード。
 
 ```html
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Yusei+Magic&display=swap">
@@ -97,7 +101,11 @@ s.msg(1, 2, 320, '出金・入金', { main: true });
 
 ### PNG に書き出す
 
-HTML に描いた図は、PNG に書き出せる。Node.js と Chrome が要る。書き出すたびに検査し、不具合があれば失敗で終わる。
+書き出すたびに検査し、通った図だけが PNG になる。
+
+![PNG に書き出す流れ](docs/readme-png.png)
+
+Node.js と Chrome が要る。
 
 ```sh
 npm install
@@ -110,14 +118,18 @@ CDN の読み込みは、このリポジトリと `node_modules` のファイル
 
 ## 開発
 
-部品や型を足す・直すとき。
+部品や型を足す・直すとき。足す物ごとに、直すファイルの順が決まっている。部品を足したら、見本と決まり（`SKILL.md`）も一緒に直す。
 
-1. `zukai.js` に関数を足し、`create` の戻り値に加える。型の骨組みは、型の決まりだけを描いて位置を返す。中身までは描かない。
-2. 部品は `examples/parts.js` に、型は `examples/<型>.js` と `.html` に見本を足す。
-3. `npm run examples` で全部を書き出し、目で確認する。機械の検査で失敗した図は、結果の `check` の場所を直す。
-4. `SKILL.md` の2章（型）か6章（関数）の表に1行足す。
+![開発の手順](docs/readme-dev.png)
 
-- 公式アイコンを足すときは、`icons.json` に1行足して `npm run icons`。
+| 手順 | 気を付けること |
+|---|---|
+| `zukai.js` に関数を足す | `create` の戻り値に加える。型の骨組みは、型の決まりだけを描いて位置を返す。中身までは描かない |
+| `examples/` に見本を足す | 部品は `examples/parts.js` に、型は `examples/<型>.js` と `.html` に足す |
+| `npm run examples` で確かめる | 全部を書き出して、目でも見る。検査で失敗した図は、結果の `check` の場所を直す |
+| `SKILL.md` の表に1行足す | 型は2章、関数は6章 |
+
+- 公式アイコンは、`icons.json` に1行足して `npm run icons`。
 - この README の図は [`docs/`](docs) にある。`npm run examples` で一緒に書き出す。
 - jsDelivr は `@main` の中身を最大12時間キャッシュする。push した変更が、CDN から読み込む側にすぐ反映されないときがある。
 
