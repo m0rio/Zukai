@@ -586,8 +586,10 @@
       if (!label) return;
       if (role === 'scope') return T(x + 14, y + 20, label, { size: o.size || 16 });
       const ty = o.sub ? y + h / 2 - size * 0.55 : y + h / 2 + 1;
-      T(x + w / 2, ty, label, { size, anchor: 'middle', fill: ac ? C.ink : role === 'main' ? C.onInk : C.ink, halo: ac ? true : role === 'data' });
-      if (o.sub) T(x + w / 2, y + h / 2 + size * 0.65, o.sub, { size: size * 0.72, anchor: 'middle', fill: role === 'main' ? C.onInk : C.ink, halo: role === 'data' });
+      // 名前と補足は、同じ色・同じ縁取りにする。斜線や網目の上（accent・data）は、白の縁取りで読めるようにする
+      const st = { anchor: 'middle', fill: !ac && role === 'main' ? C.onInk : C.ink, halo: !!ac || role === 'data' };
+      T(x + w / 2, ty, label, Object.assign({ size }, st));
+      if (o.sub) T(x + w / 2, y + h / 2 + size * 0.65, o.sub, Object.assign({ size: Math.max(15, size * 0.72) }, st));
     };
     // データ・保存先（円柱）
     const cylinder = (x, y, w, h, label, o) => {
