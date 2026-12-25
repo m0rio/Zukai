@@ -8,7 +8,7 @@ const Y = 320, name = { size: 19, anchor: 'middle' };
 const v = z.venn(600, Y, 180, 2, { hi: 'ab' });
 
 // 円の名前：何に当たった振込かを、外側に量で添え、細い線で円につなぐ
-const lead = { stroke: C.grey, strokeWidth: 1.5, roughness: 0.6 }, edge = Math.sqrt(180 * 180 - 40 * 40);   // 線の高さでの、円の中心から縁までの幅
+const lead = { strokeWidth: 1.5, roughness: 0.6 }, edge = Math.sqrt(180 * 180 - 40 * 40);   // 線の高さでの、円の中心から縁までの幅
 z.bars(122, Y + 8, [56, 112], { w: 38, gap: 16, over: [1], limit: 86 });        // 限度の線を越えた棒が赤
 z.T(168, Y + 44, '限度額を超えた', name);
 z.L(244, Y - 40, v.o[0][0] - edge, Y - 40, lead);

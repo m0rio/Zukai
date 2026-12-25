@@ -16,7 +16,7 @@ z.relate(acct.row(0).r, pay.row(1).l, { main: true });
 z.relate(to.row(0).l, pay.row(2).r, { main: true });
 
 // 線の端の読み方は、凡例で示す
-z.legend(884, 58, [['one', '1つ'], ['many', 'いくつも']], { size: 19 });
+z.legend(836, 58, [['one', '1つ'], ['many', 'いくつも']], { size: 19 });
 
 // 箱が何かを、上に物で添える
 z.person(cust.cx - 16, G, { s: 0.8, side: true }); z.phone(cust.cx + 46, G, { s: 0.75 });   // 顧客：スマホを持つ人

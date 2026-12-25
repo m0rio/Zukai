@@ -26,6 +26,6 @@ cause(f.down[1].twig(0.72, 150), '夜は知らせない');
 
 // 結果：朝、止まった振込（赤い粒）がたまっている
 const c = z.card(950, Y - 120, 190, 240, '朝の保留');
-z.sun(c.cx, c.y + 50, { s: 0.8 });
-[0, 1, 2].forEach(i => z.dots(c.cx - 54, c.y + 112 + i * 30, 4, { d: 22, gap: 36, color: 'red' }));
+z.sun(c.cx - 12, c.y + 50, { s: 0.8 });
+[0, 1, 2].forEach(i => z.dots(c.cx - 66, c.y + 112 + i * 30, 4, { d: 22, gap: 36, color: 'red' }));
 z.lock(c.x + c.w, c.y + c.h - 8, { s: 1.2 });   // 保留：解かれるまで出られない
