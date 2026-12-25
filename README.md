@@ -88,6 +88,12 @@
 
 ![動くスイムレーンの見本](docs/readme-play.gif)
 
+### 動画にする
+
+「解説動画を作って」と頼むと、図を白紙から少しずつ描き足し、声がその順に読む動画（mp4）にする。声の長さが、絵の時間を決める。最後のコマは、完成した静止図と同じになる。決まりは [`VIDEO.md`](VIDEO.md)、場面の見本は `examples/swimlane-film.js`。
+
+![声に合わせて描き足されるスイムレーンの見本（GIF は声なし）](docs/readme-film.gif)
+
 部品の一覧は [parts](examples/parts.png) と [icons](examples/icons.png)、公式アイコンは [brand](examples/brand.png)。
 
 ## 図になるまでの仕組み
@@ -182,6 +188,19 @@ node scripts/render.mjs examples/parts.html out-d.png --cvd=d          # 赤と�
 
 CDN の読み込みは、このリポジトリと `node_modules` のファイルに差し替わるので、ネットワークが無くても動く。Chrome の場所は `CHROME_PATH` で渡せる。
 
+### 動画に書き出す
+
+場面の HTML（`say` で文を区切り、最後に `film` を呼んだ図）から、声の付いた mp4 を作る。Node.js と Chrome のほかに、ffmpeg と、声を作る [VOICEVOX](https://voicevox.hiroshiba.jp/) が要る。
+
+```sh
+npm install --no-save ffmpeg-static                                    # ffmpeg が無いとき（brew install ffmpeg でもよい）
+node scripts/video.mjs --speakers                                      # 声の一覧（VOICEVOX を起動しておく）
+node scripts/video.mjs out.mp4 examples/swimlane-film.html --speaker=3
+node scripts/video.mjs --check examples/swimlane-film.html             # 動画を作らず、読む文と時間割だけを見る
+```
+
+mp4 と一緒に、字幕（`.srt`）と記録（`.json`。文ごとの時刻と読み）を書き出す。VOICEVOX が動いていなければ、macOS の読み上げを仮の声にする（`--voice=none` で声なし）。VOICEVOX の声を使った動画には、声ごとのクレジット表記（「VOICEVOX:ずんだもん」など）が要る。
+
 ## 開発
 
 部品や型を足す・直すとき。足す物ごとに、直すファイルの順が決まっている。部品を足したら、見本と決まり（`SKILL.md`）も一緒に直す。
@@ -193,11 +212,12 @@ CDN の読み込みは、このリポジトリと `node_modules` のファイル
 | `zukai.js` に関数を足す | `create` の戻り値に加える。型の骨組みは、型の決まりだけを描いて位置を返す。中身までは描かない |
 | `examples/` に見本を足す | 部品は `examples/parts.js` に、型は `examples/<型>.js` と `.html` に足す |
 | `npm run examples` で確かめる | 全部を書き出して、目でも見る。検査で失敗した図は、結果の `check` の場所を直す |
-| `SKILL.md` の表に1行足す | 型は2章、関数は6章 |
+| `SKILL.md` の表に1行足す | 型は2章、関数は6章。動画だけの決まりは `VIDEO.md` |
 
 - 公式アイコンは、`icons.json` に1行足して `npm run icons`。
 - この README の図は [`docs/`](docs) にある。`npm run examples` で一緒に書き出す。
 - 動く見本の GIF（`docs/readme-play.gif`）は、`sh scripts/gif.sh examples/swimlane-play.html docs/readme-play.gif 16` で作り直す。Python と Pillow が要る。
+- 描き足しの見本の GIF（`docs/readme-film.gif`）は、声なしの動画から作り直す。`node scripts/video.mjs film.mp4 examples/swimlane-film.html --voice=none --size=1280x630` の後に、`ffmpeg -i film.mp4 -filter_complex "fps=8,scale=900:-1:flags=lanczos,split[a][b];[a]palettegen=max_colors=255:stats_mode=full:reserve_transparent=0[p];[b][p]paletteuse=dither=none:diff_mode=rectangle" docs/readme-film.gif`。
 - jsDelivr は `@main` の中身を最大12時間キャッシュする。push した変更が、CDN から読み込む側にすぐ反映されないときがある。
 
 ### 情景図の出来を測る
@@ -216,6 +236,7 @@ CDN の読み込みは、このリポジトリと `node_modules` のファイル
 - 田中佐代子「魅力的な図表の描き方」（応用物理 93巻8号、2024）。色だけに頼らない配色、そろえ方、斜めの線の角度、表の罫線とそろえ方を参考にした
 - [PaperBanana](https://github.com/dwzhu-pku/PaperBanana)（Apache-2.0）。図を落第とする条件（矢印の交差・余白の偏り・箱の中の文）と、2枚を並べて比べる評価の考え方を参考にした。コード・文章・画像は使っていない
 - [rough.js](https://github.com/rough-stuff/rough) 4.6.6（MIT）
+- [VOICEVOX](https://voicevox.hiroshiba.jp/)。解説動画の声に使う。同梱せず、手元で動いているエンジンを呼ぶ。声ごとに利用規約とクレジット表記がある
 - [Yusei Magic](https://github.com/tanukifont/YuseiMagic)（SIL Open Font License）。同梱せず、Google Fonts から読み込む
 - [aws-icons](https://github.com/MKAbuMattar/aws-icons)（MIT。中身は AWS Architecture Icons）、[gilbarbara/logos](https://github.com/gilbarbara/logos)（CC0）。`zukai-icons.js` を作るときに使う
 

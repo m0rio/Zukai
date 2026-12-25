@@ -44,14 +44,15 @@
   // 文字幅の見積もり（全角=1、半角=0.6）
   const tw = (s, size) => [...String(s)].reduce((n, ch) => n + (ch.charCodeAt(0) < 0x2000 ? 0.6 : 1), 0) * size;
 
-  const anims = [];
+  const anims = [], films = [];
   let uid = 0;   // 切り抜き・マスクの id を、ページの中で重ねないための番号
   function create(svg, opt) {
     opt = opt || {};
     const C = Object.assign({}, THEME, opt.colors);
     const rc = rough.svg(svg);
     let seed = opt.seed || 1;
-    const add = n => (svg.appendChild(n), n);
+    const beats = []; let beat = null;   // 描き足し（say・film）。文ごとに、その間に描いた物を覚える
+    const add = n => (svg.appendChild(n), beat && beat.nodes.push(n), n);
     if (opt.width && opt.height) {
       svg.setAttribute('viewBox', `0 0 ${opt.width} ${opt.height}`);
       if (opt.background !== false) {
@@ -841,13 +842,108 @@
         g.setAttribute('opacity', (op * (fade ? Math.max(0, Math.min(1, t / fade, (end + fade - t) / fade)) : 1)).toFixed(2));
       };
       at(0);
-      const anim = { total, at, g }; anims.push(anim);
+      const anim = { total, at, g, seek: t => { g.removeAttribute('visibility'); at(t); }, still: () => g.setAttribute('visibility', 'hidden') }; anims.push(anim);
       const still = g.ownerDocument.defaultView.matchMedia && g.ownerDocument.defaultView.matchMedia('(prefers-reduced-motion: reduce)').matches;
       if (still) g.setAttribute('visibility', 'hidden');
       else {
         let t0 = null;
         const tick = now => { if (anim.stop) return; if (t0 == null) t0 = now; at((now - t0) / 1000); requestAnimationFrame(tick); };
         requestAnimationFrame(tick);
+      }
+      return anim;
+    };
+
+    // ── 描き足し（解説動画。頼まれたときだけ。決まりは VIDEO.md）──
+    // 声で読む文ごとに、図を白紙から少しずつ描き足す。最後のコマは、完成した静止図と同じになる。
+    // say(文, { read, pause }): ここから次の say までに描いた物を、この文を読む間に描き足す。
+    //   read: 声に渡す文字（読みを直すとき。字幕には「文」が出る）、pause: 読んだ後の間（秒）
+    //   say より前に描いた物は、最初から見えている。
+    const say = (text, o) => {
+      o = o || {};
+      beat = { text: String(text), read: String(o.read || text), pause: o.pause == null ? 0.35 : o.pause, nodes: [] };
+      beats.push(beat);
+    };
+    // film({ pen, lead, tail, rate }): 最後に呼ぶ。pen: ペンの速さ（倍率）、lead: 始まる前の間、tail: 描き終えた後の間（秒）、
+    //   rate: 声の長さの見積もり（1秒に読む字数。声を付けないときと、ブラウザで開いたときに使う）
+    // → { total, at(t), time(声の長さ[]), lines() }
+    const film = o => {
+      o = o || {}; beat = null;
+      const pen = o.pen || 1, lead = o.lead == null ? 0.4 : o.lead, tail = o.tail == null ? 1.5 : o.tail, rate = o.rate || 5.5;
+      const mk = (t, a) => { const e = document.createElementNS(NS, t); for (const k in a) e.setAttribute(k, a[k]); return e; };
+      const defs = svg.appendChild(mk('defs', {}));
+      const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+      const white = c => !c || [C.raised, C.surface].some(w => w.toLowerCase() === c.toLowerCase());
+      // 描いた物を、出し方ごとの部品に分ける。nat は、ペンの速さで描いたときの秒
+      //   line: 線（ペン先が進む） / text: 文字（左から現れる） / fill: 塗り・画像（にじむように出る） / under: 下に敷いた白（線と同時に出る）
+      const walk = (n, out) => {
+        if (n.nodeType !== 1) return;
+        const tag = n.tagName;
+        if (tag === 'defs' || tag === 'clipPath' || tag === 'mask' || n.classList.contains('zukai-move')) return;
+        if (tag === 'g') { for (const c of [...n.children]) walk(c, out); return; }
+        if (tag === 'text') {
+          const chars = n.textContent.replace(/\s/g, '').length;
+          if (!chars) return;
+          // 切り抜きは文字の箱に対する割合で持つ（書体が後から読み込まれても、ずれない）。縁取りの分だけ広く取る
+          const id = 'zf' + (uid++), cp = defs.appendChild(mk('clipPath', { id, clipPathUnits: 'objectBoundingBox' }));
+          const r = cp.appendChild(mk('rect', { x: -0.2, y: -0.5, width: 0, height: 2 }));
+          n.setAttribute('clip-path', `url(#${id})`);
+          return out.push({ kind: 'text', el: r, nat: clamp(chars * 0.045, 0.15, 0.7) });
+        }
+        const stroke = n.getAttribute('stroke'), fill = n.getAttribute('fill');
+        const lined = stroke && stroke !== 'none', filled = fill && fill !== 'none';
+        if (tag === 'path' && lined && !filled) {
+          const len = n.getTotalLength();
+          if (!len) return;
+          const nat = clamp(len / 2600, 0.06, 0.55);
+          if (!n.hasAttribute('stroke-dasharray')) { n.setAttribute('stroke-dasharray', len + 2); return out.push({ kind: 'line', el: n, len: len + 2, nat }); }
+          // 破線は、線の形のままでは描き進められない。同じ道をたどる白い線を覆い（マスク）にして、覆いの方を描き進める
+          const id = 'zf' + (uid++), m = defs.appendChild(mk('mask', { id, maskUnits: 'userSpaceOnUse', x: -1e4, y: -1e4, width: 2e4, height: 2e4 }));
+          const c = m.appendChild(mk('path', { d: n.getAttribute('d'), fill: 'none', stroke: '#fff', 'stroke-width': (+n.getAttribute('stroke-width') || 2) + 6, 'stroke-dasharray': len + 2 }));
+          n.setAttribute('mask', `url(#${id})`);
+          return out.push({ kind: 'line', el: c, len: len + 2, nat });
+        }
+        if (tag === 'path' && !lined && white(fill)) return out.push({ kind: 'under', el: n, nat: 0 });
+        out.push({ kind: 'fill', el: n, nat: 0.2 });
+      };
+      for (const b of beats) { b.items = []; b.nodes.forEach(n => walk(n, b.items)); }
+      const put = (i, q) => {
+        if (i.kind === 'line') { i.el.style.visibility = q > 0 ? 'visible' : 'hidden'; i.el.setAttribute('stroke-dashoffset', (i.len * (1 - q)).toFixed(1)); }
+        else if (i.kind === 'text') i.el.setAttribute('width', (1.4 * q).toFixed(3));
+        else if (i.kind === 'fill') i.el.style.opacity = q.toFixed(2);
+        else i.el.style.visibility = q > 0 ? 'visible' : 'hidden';
+      };
+      // 時刻 t（秒）の絵にする。同じ t なら、いつでも同じ絵
+      const at = t => {
+        for (const b of beats) {
+          const p = t - b.t0;
+          for (const i of b.items) put(i, p < 0 ? 0 : i.d > 0 ? clamp((p - i.a) / i.d, 0, 1) : p >= i.a ? 1 : 0);
+        }
+      };
+      const anim = { at, seek: at, still: () => at(Infinity), lines: () => beats.map(b => ({ text: b.text, read: b.read })) };
+      // 時間割を作る。lens: 文ごとの声の長さ（秒）。渡さなければ、字数から見積もる。
+      // 文の始まりで描き始め、声より先に描き終える（描く時間が声を越えるときは、ペンを速める）。
+      // → { total, starts: 文の始まり, draws: 描いている間 [始, 終] }
+      anim.time = lens => {
+        let t = lead;
+        for (const [k, b] of beats.entries()) {
+          const len = lens && lens[k] != null ? lens[k] : Math.max(1, [...b.read].length / rate);
+          const nat = b.items.reduce((s, i) => s + i.nat, 0) / pen, sc = nat ? Math.min(1, Math.max(len, 0.8) / nat) / pen : 1;
+          let a = 0;
+          for (const i of b.items) { i.a = a; i.d = i.nat * sc; a += i.d; }
+          b.t0 = t; b.len = len; b.draw = a; t += Math.max(len, a) + b.pause;
+        }
+        anim.total = t + tail;
+        return { total: anim.total, starts: beats.map(b => b.t0), draws: beats.map(b => [b.t0, b.t0 + b.draw]) };
+      };
+      anim.time();
+      anims.push(anim); films.push(anim);
+      const win = svg.ownerDocument.defaultView;
+      if (win.matchMedia && win.matchMedia('(prefers-reduced-motion: reduce)').matches) anim.still();
+      else {
+        // ブラウザで開いたときは、見積もりの時間割で繰り返す（声は付かない）
+        let t0 = null; at(0);
+        const tick = now => { if (anim.stop) return; if (t0 == null) t0 = now; at(((now - t0) / 1000) % (anim.total + 1)); win.requestAnimationFrame(tick); };
+        win.requestAnimationFrame(tick);
       }
       return anim;
     };
@@ -1145,12 +1241,15 @@
       motion, sun, moon, scale, bridge, shelf,
       box, cylinder, state, dot, diamond, code,
       zone, card, gauge, dots, stop, legend, zoom,
-      play, cols, sequence, lanes, layers, branch, quadrant, gantt, axis, ring, pyramid,
+      play, say, film, cols, sequence, lanes, layers, branch, quadrant, gantt, axis, ring, pyramid,
       venn, fishbone, chart, matrix, entity, relate, screen, journey,
     };
   }
-  // 動きを止める。seek(t): 時刻 t 秒の絵で止める（確認用）。still(): 印を消して静止図にする（PNG 用）
-  const seek = t => anims.forEach(a => { a.stop = true; a.g.removeAttribute('visibility'); a.at(t); });
-  const still = () => anims.forEach(a => { a.stop = true; a.g.setAttribute('visibility', 'hidden'); });
-  g.Zukai = { create, THEME, FONT, seek, still };
+  // 動きを止める。seek(t): 時刻 t 秒の絵で止める（確認用・動画のコマ）。still(): 印を消し、描き足しは描き終えた静止図にする（PNG 用）
+  const seek = t => anims.forEach(a => { a.stop = true; a.seek(t); });
+  const still = () => anims.forEach(a => { a.stop = true; a.still(); });
+  // 描き足し（動画）。lines(): 声で読む文。time(声の長さ[]): 時間割を作り直す。1ページに film は1つ
+  const lines = () => (films[0] ? films[0].lines() : []);
+  const time = lens => (films[0] ? films[0].time(lens) : null);
+  g.Zukai = { create, THEME, FONT, seek, still, lines, time };
 })(typeof window !== 'undefined' ? window : globalThis);
