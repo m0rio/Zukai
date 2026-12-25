@@ -12,6 +12,7 @@
     sunken: '#ececec',   // 沈んだ面
     ink: '#1a1a1a',      // 黒（線・文字・主役）
     grey: '#7d7d7d',     // 脇役の線・外部・データ
+    line: '#c7c7c7',     // 薄い線（紙の上の行）
     blue: '#1d5fd1',     // 青＝注目（新しい側・自動の部分・注目する範囲）
     red: '#d6332a',      // 赤＝注意（問題・NG・危険）
     green: '#1a8f3c',    // 緑＝OK（成功・完了）
@@ -136,23 +137,36 @@
     };
     const ground = (x1, x2, y, o) => L(x1, y, x2, y, Object.assign({ stroke: C.grey, strokeWidth: 2 }, o));
 
+    // ── 描くための小さな道具（人・小道具・アイコンで使う）──
+    // 線の端と角を丸くする（手足・取っ手・記号）
+    const cap = n => (n.setAttribute('stroke-linecap', 'round'), n.setAttribute('stroke-linejoin', 'round'), n);
+    // 角の丸い四角のパス
+    const rrd = (x, y, w, h, r) => `M ${x + r} ${y} h ${w - 2 * r} q ${r} 0 ${r} ${r} v ${h - 2 * r} q 0 ${r} ${-r} ${r} h ${-(w - 2 * r)} q ${-r} 0 ${-r} ${-r} v ${-(h - 2 * r)} q 0 ${-r} ${r} ${-r} Z`;
+    // 白を敷いてから描くパス・多角形・角の丸い四角（後ろの線を透かさない）
+    const PH = (d, o) => { add(rc.path(d, under())); return P(d, o); };
+    const GH = (pts, o) => { add(rc.polygon(pts, under())); return PG(pts, o); };
+    const RR = (x, y, w, h, r, o) => PH(rrd(x, y, w, h, r), o);
+    // 細部の線と、塗った点
+    const fine = o => Object.assign({ strokeWidth: 2, roughness: 0.7 }, o);
+    const blob = (x, y, d, col) => O(x, y, d, { stroke: col || C.ink, strokeWidth: 1, roughness: 0.4, fill: col || C.ink, fillStyle: 'solid' });
+
     // ── 人とエージェント ──
-    // 人（胸像・顔なし）。x: 中心、b: 足元の線、{ s: 倍率, side: 脇役, sweat: 汗, paper: 紙を持つ }
+    // 人（胸像・顔なし）。頭と肩を離して描く。x: 中心、b: 足元の線、{ s: 倍率, side: 脇役, sweat: 汗, paper: 紙を持つ }
     const person = (x, b, o) => {
-      o = o || {}; const s = o.s || 1;
-      const w = 36 * s, h = 62 * s;
-      const d = `M ${x - w} ${b} C ${x - w} ${b - h * 0.85}, ${x - w * 0.6} ${b - h}, ${x} ${b - h} C ${x + w * 0.6} ${b - h}, ${x + w} ${b - h * 0.85}, ${x + w} ${b} Z`;
+      o = o || {}; const s = o.s || 1, X = d => x + d * s, Y = d => b - d * s, col = o.side ? C.grey : C.ink;
+      // 肩から下。えりのくぼみを入れる
+      const d = `M ${X(-36)} ${b} C ${X(-36)} ${Y(30)}, ${X(-30)} ${Y(50)}, ${X(-12)} ${Y(56)} Q ${x} ${Y(47)} ${X(12)} ${Y(56)} C ${X(30)} ${Y(50)}, ${X(36)} ${Y(30)}, ${X(36)} ${b} Z`;
       add(rc.path(d, under(C.surface)));
-      P(d, o.side ? Object.assign(hach(C.grey, 5, { hachureAngle: -50 }), { stroke: C.grey }) : hach(C.ink, 4, { hachureAngle: -50 }));
-      O(x, b - h - 27 * s, 48 * s, Object.assign(solid(C.raised), o.side ? { stroke: C.grey } : {}));
+      P(d, Object.assign(hach(col, o.side ? 5 : 4, { hachureAngle: -50 }), { stroke: col }));
+      add(rc.ellipse(x, Y(86), 44 * s, 48 * s, base(Object.assign(solid(C.raised), { stroke: col }))));
       if (o.sweat) {
         const drop = (dx, dy, k) => P(`M ${dx} ${dy} q ${5 * k} ${9 * k} 0 ${14 * k} q ${-5 * k} ${-5 * k} 0 ${-14 * k} Z`,
           { strokeWidth: 1.2, roughness: 0.6, fill: C.water, fillStyle: 'solid' });
-        drop(x + 34 * s, b - h - 52 * s, s); drop(x + 43 * s, b - h - 36 * s, s * 0.85);
+        drop(X(33), Y(112), s); drop(X(42), Y(96), s * 0.85);
       }
       if (o.paper) {
-        add(rc.rectangle(x - 46 * s, b - 58 * s, 20 * s, 27 * s, under()));
-        R(x - 46 * s, b - 58 * s, 20 * s, 27 * s, { strokeWidth: 2 });
+        RH(X(-48), Y(58), 22 * s, 28 * s, Object.assign(solid(C.raised), { strokeWidth: 2 }));
+        for (const dy of [49, 42]) L(X(-43), Y(dy), X(-31), Y(dy), { stroke: C.grey, strokeWidth: 1.5, roughness: 0.5 });
       }
     };
     // 動く人（全身・顔なし）。動作を文字でなくポーズで見せる。x: 中心、b: 足元、
@@ -160,13 +174,14 @@
     // → { hand: 前の手の先, hold: 持ち物の底の中心（crate などの x, b に渡す）, over: 頭の上（mark を置く） }
     const figure = (x, b, o) => {
       o = o || {}; const s = o.s || 1, d = o.dir === -1 ? -1 : 1, pose = o.pose || 'stand', col = o.side ? C.grey : C.ink;
-      const ln = { stroke: col, strokeWidth: 3.5 * Math.max(0.8, s), roughness: 0.8 };
+      const ln = { stroke: col, strokeWidth: 4.5 * Math.max(0.8, s), roughness: 0.7 };
       const pt = (dx, dy) => [x + d * dx * s, b - dy * s];
-      const limb = (...ps) => PL(ps.map(p => pt(p[0], p[1])), ln);
+      const limb = (...ps) => cap(PL(ps.map(p => pt(p[0], p[1])), ln));
       const walk = pose === 'walk' || pose === 'carry' || pose === 'push', run = pose === 'run';
-      // 脚
-      if (run) { limb([-6, 46], [-20, 30], [-34, 8]); limb([6, 46], [24, 30], [22, 0]); }
-      else { limb([-6, 46], walk ? [-17, 0] : [-9, 0]); limb([6, 46], walk ? [16, 0] : [9, 0]); }
+      // 脚。先に足を付ける（つま先は進む向き）
+      if (run) { limb([-5, 46], [-20, 30], [-34, 11], [-42, 6]); limb([5, 46], [24, 30], [22, 2], [31, 2]); }
+      else if (walk) { limb([-5, 46], [-17, 2], [-9, 2]); limb([5, 46], [16, 2], [24, 2]); }
+      else { limb([-6, 46], [-9, 2], [-2, 2]); limb([6, 46], [9, 2], [16, 2]); }
       // 腕（後ろの腕 → 胴 → 前の腕の順に描き、前の腕を胴の手前に出す）
       const arms = {
         stand: [[[-13, 80], [-19, 62], [-17, 46]], [[13, 80], [19, 62], [17, 46]]],
@@ -180,40 +195,66 @@
         lost: [[[-13, 80], [-19, 62], [-17, 46]], [[13, 80], [32, 86], [17, 108]]],
       }[pose] || [];
       if (arms[0]) limb(...arms[0]);
-      const body = `M ${x - 15 * s} ${b - 84 * s} L ${x + 15 * s} ${b - 84 * s} L ${x + 12 * s} ${b - 44 * s} L ${x - 12 * s} ${b - 44 * s} Z`;
+      // 胴。肩を丸め、腰を少し絞る
+      const X = v => x + v * s, Y = v => b - v * s;
+      const body = `M ${X(-15)} ${Y(83)} Q ${x} ${Y(88)} ${X(15)} ${Y(83)} L ${X(12)} ${Y(46)} Q ${x} ${Y(42)} ${X(-12)} ${Y(46)} Z`;
       add(rc.path(body, under(C.surface)));
-      P(body, o.side ? Object.assign(hach(C.grey, 5, { hachureAngle: -50 }), { stroke: C.grey }) : hach(C.ink, 4, { hachureAngle: -50 }));
+      P(body, Object.assign(hach(col, o.side ? 5 : 4, { hachureAngle: -50 }), { stroke: col }));
       if (arms[1]) limb(...arms[1]);
-      O(x, b - 103 * s, 32 * s, Object.assign(solid(C.raised), o.side ? { stroke: C.grey } : {}));
+      O(x, Y(105), 30 * s, Object.assign(solid(C.raised), { stroke: col }));
       const last = arms[1] ? arms[1][2] : [17, 46];
       return { hand: pt(last[0], last[1]), hold: pt(pose === 'carry' ? 48 : last[0] + 16, pose === 'carry' ? 56 : last[1] - 2), over: [x, b - 146 * s] };
     };
-    // エージェント（ロボット。目は点だけ）。x: 中心、b: 足元、{ s: 倍率, off: 止まっている }
+    // エージェント（ロボット。目は点だけ）。x: 中心、b: 足元、{ s: 倍率, off: 止まっている（灰色になり、目を閉じ、腕を下ろす） }
     const robot = (x, b, o) => {
-      o = o || {}; const s = o.s || 1;
-      L(x - 8 * s, b - 12 * s, x - 8 * s, b, { strokeWidth: 2 }); L(x + 8 * s, b - 12 * s, x + 8 * s, b, { strokeWidth: 2 });
-      RH(x - 18 * s, b - 46 * s, 36 * s, 34 * s, o.off ? Object.assign(hach(C.grey, 5, { hachureAngle: 60 }), { stroke: C.grey }) : hach(C.ink, 5, { hachureAngle: 60 }));
-      L(x, b - 72 * s, x, b - 84 * s, { strokeWidth: 2 });
-      O(x, b - 87 * s, 6 * s, { strokeWidth: 1.5, roughness: 0.6, fill: C.ink, fillStyle: 'solid' });
-      RH(x - 15 * s, b - 72 * s, 30 * s, 24 * s, solid(C.raised));
-      for (const dx of [-6, 6]) O(x + dx * s, b - 60 * s, 5 * s, { strokeWidth: 1, roughness: 0.4, fill: C.ink, fillStyle: 'solid' });
+      o = o || {}; const s = o.s || 1, X = d => x + d * s, Y = d => b - d * s, col = o.off ? C.grey : C.ink, k = Math.max(0.8, s);
+      const ln = w => ({ stroke: col, strokeWidth: w * k, roughness: 0.6 });
+      // 脚と足
+      for (const dx of [-8, 8]) { cap(L(X(dx), Y(14), X(dx), Y(3), ln(3))); cap(L(X(dx - 5), Y(2), X(dx + 5), Y(2), ln(4))); }
+      // 腕。動いているときは開き、止まっているときは下ろす
+      for (const m of [-1, 1]) {
+        const hx = X(m * (o.off ? 22 : 27)), hy = Y(o.off ? 20 : 26);
+        cap(PL([[X(m * 17), Y(40)], [X(m * 23), Y(36)], [hx, hy]], ln(3)));
+        O(hx, hy, 7 * s, { stroke: col, strokeWidth: 1.5, roughness: 0.5, fill: C.raised, fillStyle: 'solid' });
+      }
+      // 胴と、胸の窓
+      RR(X(-17), Y(48), 34 * s, 34 * s, 5 * s, Object.assign(hach(col, 5, { hachureAngle: 60 }), { stroke: col }));
+      RH(X(-9), Y(41), 18 * s, 11 * s, { stroke: col, strokeWidth: 1.5, roughness: 0.5, fill: C.raised, fillStyle: 'solid' });
+      L(X(-5), Y(35.5), X(o.off ? -1 : 5), Y(35.5), { stroke: col, strokeWidth: 2, roughness: 0.4 });
+      // 首・頭・耳・アンテナ
+      L(x, Y(48), x, Y(52), ln(3));
+      for (const m of [-1, 1]) cap(L(X(m * 18.5), Y(68), X(m * 18.5), Y(60), ln(4)));
+      L(x, Y(76), x, Y(85), ln(2));
+      blob(x, Y(88), 7 * s, col);
+      RR(X(-16), Y(76), 32 * s, 24 * s, 6 * s, Object.assign(solid(C.raised), { stroke: col }));
+      for (const dx of [-6.5, 6.5]) {
+        if (o.off) L(X(dx - 3), Y(64), X(dx + 3), Y(64), { stroke: col, strokeWidth: 2, roughness: 0.4 });
+        else blob(X(dx), Y(64), 5.5 * s);
+      }
     };
 
     // ── 小道具 ──
-    // 流れてくる箱。x: 中心、b: 底
-    const crate = (x, b, o) => RH(x - 13, b - 23, 26, 23, Object.assign(solid(C.cardboard), { strokeWidth: 2 }, o));
-    // ベルトコンベア。y: ベルトの上面（物はここに立たせる）
-    const conveyor = (x1, x2, y) => {
-      L(x1, y, x2, y); L(x1, y + 7, x2, y + 7, { strokeWidth: 2 });
-      const n = Math.max(1, Math.round((x2 - x1) / 58));
-      for (let i = 0; i <= n; i++) O(x1 + 14 + i * ((x2 - x1 - 28) / n), y + 17, 11, { strokeWidth: 2, roughness: 0.8, fill: C.steelDark, fillStyle: 'solid' });
+    // 流れてくる箱（段ボール。ふたの合わせ目とテープ）。x: 中心、b: 底
+    const crate = (x, b, o) => {
+      const n = RH(x - 13, b - 23, 26, 23, Object.assign(solid(C.cardboard), { strokeWidth: 2 }, o));
+      L(x - 12, b - 16, x + 12, b - 16, { strokeWidth: 1.2, roughness: 0.5 });
+      R(x - 3.5, b - 22, 7, 10, { strokeWidth: 1, roughness: 0.4, fill: C.kraft, fillStyle: 'solid' });
+      return n;
     };
-    // 作業キュー（積んだ棚）。x: 左、b: 底、n: 段数
+    // ベルトコンベア。帯の中にローラーが並ぶ。y: ベルトの上面（物はここに立たせる）
+    const conveyor = (x1, x2, y) => {
+      const h = 18, w = x2 - x1;
+      RR(x1, y, w, h, h / 2, solid(C.steel));
+      const n = Math.max(2, Math.round(w / 52));
+      for (let i = 0; i <= n; i++) O(x1 + h / 2 + i * ((w - h) / n), y + h / 2, 9, { strokeWidth: 1.5, roughness: 0.5, fill: C.steelDark, fillStyle: 'solid' });
+    };
+    // 作業キュー（積んだ作業の札）。x: 左、b: 底、n: 段数
     const queue = (x, b, n) => {
       for (let i = 0; i < (n || 4); i++) {
         const y = b - (i + 1) * 20;
         RH(x, y, 46, 20, Object.assign(solid(C.raised), { strokeWidth: 2 }));
-        R(x + 7, y + 6, 8, 8, { strokeWidth: 1, roughness: 0.5, fill: C.cardboard, fillStyle: 'solid' });
+        R(x + 6, y + 6, 8, 8, { strokeWidth: 1, roughness: 0.5, fill: C.cardboard, fillStyle: 'solid' });
+        L(x + 20, y + 10, x + 39, y + 10, { stroke: C.grey, strokeWidth: 2, roughness: 0.6 });
       }
     };
     // 書類の山。x: 左、b: 底、n: 枚数、{ w, h, label, labelAt: [段] }
@@ -223,85 +264,96 @@
         const dx = (i % 2 ? 8 : 0) + ((i * 7) % 5) - 2, y = b - (i + 1) * h;
         RH(x + dx, y, w, h, Object.assign(solid(C.raised), { strokeWidth: 2 }));
         if (o.labelAt && o.labelAt.includes(i)) T(x + dx + 22, y + h / 2 + 1, o.label, { size: 15, fill: C.grey });
+        else L(x + dx + 10, y + h / 2, x + dx + w * (i % 3 ? 0.42 : 0.6), y + h / 2, { stroke: C.line, strokeWidth: 2, roughness: 0.6 });
       }
     };
-    // 机。y: 天板
-    const desk = (x1, x2, y) => { L(x1 + 18, y + 8, x1 + 18, y + 58); L(x2 - 18, y + 8, x2 - 18, y + 58); RH(x1, y, x2 - x1, 8, Object.assign(solid(C.wood), { strokeWidth: 2 })); };
+    // 机。天板と、木の脚。y: 天板
+    const desk = (x1, x2, y) => {
+      for (const lx of [x1 + 14, x2 - 22]) RH(lx, y + 9, 8, 49, Object.assign(solid(C.wood), { strokeWidth: 2 }));
+      RH(x1, y, x2 - x1, 10, Object.assign(solid(C.wood), { strokeWidth: 2 }));
+    };
     // モニタ。b: 置く面
     const monitor = (x, y, w, h, b) => {
-      RH(x, y, w, h, solid(C.body));
-      R(x + 6, y + 6, w - 12, h - 12, { stroke: 'none', roughness: 0.5, fill: C.raised, fillStyle: 'solid' });
-      L(x + w / 2, y + h, x + w / 2, b - 2); L(x + w / 2 - 26, b - 2, x + w / 2 + 26, b - 2);
+      const cx = x + w / 2;
+      GH([[cx - 7, y + h - 2], [cx + 7, y + h - 2], [cx + 10, b - 5], [cx - 10, b - 5]], Object.assign(solid(C.steelDark), { strokeWidth: 2 }));
+      RR(cx - 28, b - 6, 56, 6, 2, Object.assign(solid(C.steelDark), { strokeWidth: 2 }));
+      RR(x, y, w, h, 5, solid(C.body));
+      R(x + 6, y + 6, w - 12, h - 13, { stroke: 'none', roughness: 0.5, fill: C.raised, fillStyle: 'solid' });
       const ln = (a, c, yy, col, sw) => L(x + a, y + yy, x + c, y + yy, { stroke: col, strokeWidth: sw, roughness: 0.8 });
-      ln(18, w * 0.57, h * 0.26, C.grey, 2); ln(30, w - 18, h * 0.42, C.ink, 3); ln(18, w * 0.68, h * 0.58, C.grey, 2); ln(18, w * 0.49, h * 0.74, C.grey, 2);
+      ln(16, w * 0.52, h * 0.26, C.ink, 3); ln(16, w - 18, h * 0.44, C.grey, 2); ln(16, w * 0.7, h * 0.59, C.grey, 2); ln(16, w * 0.5, h * 0.74, C.grey, 2);
     };
-    // 検査ゲート。x: 中心、b: 足元
+    // 検査ゲート。柱と、合否の灯りが付いた看板。x: 中心、b: 足元、{ w, h, closed: 閉じている }
     const gate = (x, b, o) => {
       o = o || {}; const w = o.w || 64, h = o.h || 112;
-      L(x - w / 2, b, x - w / 2, b - h); L(x + w / 2, b, x + w / 2, b - h);
-      RH(x - w / 2 - 6, b - h - 26, w + 12, 26, solid(C.steel));
+      for (const m of [-1, 1]) RH(x + m * w / 2 - 4, b - h, 8, h, Object.assign(solid(C.steel), { strokeWidth: 2, roughness: 0.5, bowing: 0.3 }));
+      if (o.closed) for (const k of [0.3, 0.62]) RH(x - w / 2 + 4, b - h * k - 4, w - 8, 8, Object.assign(solid(C.steelDark), { strokeWidth: 2, roughness: 0.5, bowing: 0.3 }));
+      RR(x - w / 2 - 8, b - h - 28, w + 16, 28, 4, solid(C.steel));
+      O(x, b - h - 14, 21, { strokeWidth: 1.5, roughness: 0.5, fill: C.raised, fillStyle: 'solid' });
       if (o.closed) {
-        const c = { stroke: C.red, strokeWidth: 3.5, roughness: 0.6 };
-        L(x - 8, b - h - 21, x + 8, b - h - 5, c); L(x + 8, b - h - 21, x - 8, b - h - 5, c);
-        for (const k of [0.3, 0.62]) L(x - w / 2, b - h * k, x + w / 2, b - h * k, { strokeWidth: 3.5, roughness: 0.6 });
-      } else PL([[x - 9, b - h - 13], [x - 2, b - h - 6], [x + 11, b - h - 21]], { stroke: C.green, strokeWidth: 3.5, roughness: 0.6 });
+        const c = { stroke: C.red, strokeWidth: 3, roughness: 0.5 };
+        cap(L(x - 5, b - h - 19, x + 5, b - h - 9, c)); cap(L(x + 5, b - h - 19, x - 5, b - h - 9, c));
+      } else cap(PL([[x - 6, b - h - 14], [x - 1.5, b - h - 9.5], [x + 6.5, b - h - 19]], { stroke: C.green, strokeWidth: 3, roughness: 0.5 }));
     };
-    // 設計ボード（格子＋段のある線）
+    // 設計ボード（方眼に、箱と線で描いた案）
     const board = (x, y, w, h) => {
       RH(x, y, w, h, solid(C.raised));
-      for (const k of [1, 2]) {
-        L(x + (w * k) / 3, y + 3, x + (w * k) / 3, y + h - 3, { stroke: C.glass, strokeWidth: 1.5, roughness: 0.5 });
-        L(x + 3, y + (h * k) / 3, x + w - 3, y + (h * k) / 3, { stroke: C.glass, strokeWidth: 1.5, roughness: 0.5 });
-      }
-      PL([[x + 14, y + h * 0.8], [x + w * 0.36, y + h * 0.8], [x + w * 0.36, y + h * 0.36], [x + w * 0.66, y + h * 0.36], [x + w * 0.66, y + h * 0.64], [x + w - 12, y + h * 0.64]],
-        { strokeWidth: 3, roughness: 0.7 });
+      for (const k of [1, 2, 3]) L(x + (w * k) / 4, y + 3, x + (w * k) / 4, y + h - 3, { stroke: C.glass, strokeWidth: 1.5, roughness: 0.5 });
+      for (const k of [1, 2]) L(x + 3, y + (h * k) / 3, x + w - 3, y + (h * k) / 3, { stroke: C.glass, strokeWidth: 1.5, roughness: 0.5 });
+      const bw = w * 0.22, bh = h * 0.24, ax = x + w * 0.1, ay = y + h * 0.38, rx = x + w * 0.68, mx = x + w * 0.5;
+      PL([[ax + bw, ay + bh / 2], [mx, ay + bh / 2], [mx, y + h * 0.28], [rx, y + h * 0.28]], fine());
+      PL([[mx, ay + bh / 2], [mx, y + h * 0.72], [rx, y + h * 0.72]], fine());
+      RH(ax, ay, bw, bh, fine(solid(C.ink)));
+      for (const k of [0.16, 0.6]) RH(rx, y + h * k, bw, bh, fine(solid(C.raised)));
     };
-    // 書類（1枚）。{ lines: 行数 }
+    // 書類（1枚。角を折る）。{ lines: 行数 }
     const doc = (x, y, w, h, o) => {
-      o = o || {}; const n = o.lines || 3;
-      RH(x, y, w, h, solid(C.raised));
+      o = o || {}; const n = o.lines || 3, f = Math.min(w, h) * 0.24, sw = Math.min(2.5, Math.max(1.5, w / 22));
+      GH([[x, y], [x + w - f, y], [x + w, y + f], [x + w, y + h], [x, y + h]], Object.assign(solid(C.raised), { strokeWidth: sw }));
+      PL([[x + w - f, y], [x + w - f, y + f], [x + w, y + f]], { strokeWidth: Math.max(1.2, sw - 0.8), roughness: 0.5 });
       for (let i = 0; i < n; i++) {
-        const yy = y + h * (0.26 + (0.5 / Math.max(1, n - 1)) * i);
-        L(x + w * 0.18, yy, x + w * (i === n - 1 ? 0.58 : 0.82), yy, { stroke: C.grey, strokeWidth: 2, roughness: 0.8 });
+        const yy = y + h * (0.3 + (0.48 / Math.max(1, n - 1)) * i);
+        L(x + w * 0.18, yy, x + w * (i === 0 ? 0.56 : i === n - 1 ? 0.62 : 0.82), yy, { stroke: i === 0 ? C.ink : C.grey, strokeWidth: Math.min(2, sw), roughness: 0.8 });
       }
     };
-    // チェックリスト。{ rows: 行数 }
+    // チェックリスト（板に留めた紙）。{ rows: 行数 }
     const clipboard = (x, y, w, h, o) => {
       o = o || {}; const n = o.rows || 3;
-      RH(x, y, w, h, solid(C.raised));
-      RH(x + w * 0.32, y - 7, w * 0.36, 13, Object.assign(solid(C.steel), { strokeWidth: 2, roughness: 0.8 }));
+      RR(x, y, w, h, 4, solid(C.wood));
+      R(x + 5, y + 9, w - 10, h - 14, { strokeWidth: 1.5, roughness: 0.6, fill: C.raised, fillStyle: 'solid' });
+      RR(x + w * 0.3, y - 7, w * 0.4, 15, 3, Object.assign(solid(C.steel), { strokeWidth: 2, roughness: 0.8 }));
       for (let i = 0; i < n; i++) {
-        const yy = y + h * (0.3 + (0.5 / Math.max(1, n - 1)) * i);
-        PL([[x + w * 0.16, yy], [x + w * 0.23, yy + 6], [x + w * 0.36, yy - 8]], { strokeWidth: 2.5, roughness: 0.6 });
-        L(x + w * 0.48, yy, x + w * 0.84, yy, { stroke: C.grey, strokeWidth: 2, roughness: 0.8 });
+        const yy = y + h * (0.34 + (0.46 / Math.max(1, n - 1)) * i);
+        cap(PL([[x + w * 0.2, yy], [x + w * 0.26, yy + 5], [x + w * 0.37, yy - 7]], { strokeWidth: 2.5, roughness: 0.6 }));
+        L(x + w * 0.48, yy, x + w * 0.8, yy, { stroke: C.grey, strokeWidth: 2, roughness: 0.8 });
       }
     };
-    // 鍵。x: 中心、b: 底
+    // 鍵（南京錠）。x: 中心、b: 底
     const lock = (x, b, o) => {
       o = o || {}; const s = o.s || 1;
-      P(`M ${x - 9 * s} ${b - 22 * s} v ${-9 * s} a ${9 * s} ${9 * s} 0 0 1 ${18 * s} 0 v ${9 * s}`, { roughness: 0.8 });
-      RH(x - 15 * s, b - 22 * s, 30 * s, 22 * s, solid(C.gold));
-      O(x, b - 11 * s, 5 * s, { strokeWidth: 1, roughness: 0.4, fill: C.ink, fillStyle: 'solid' });
+      P(`M ${x - 9 * s} ${b - 22 * s} v ${-9 * s} a ${9 * s} ${9 * s} 0 0 1 ${18 * s} 0 v ${9 * s}`, { strokeWidth: 3.5 * Math.max(0.8, s), roughness: 0.7 });
+      RR(x - 16 * s, b - 24 * s, 32 * s, 24 * s, 4 * s, solid(C.gold));
+      blob(x, b - 14 * s, 6 * s);
+      cap(L(x, b - 14 * s, x, b - 7 * s, { strokeWidth: 2.5 * Math.max(0.8, s), roughness: 0.4 }));
     };
-    // 虫眼鏡。x, y: レンズの中心
+    // 虫眼鏡。太いふちと、にぎり。x, y: レンズの中心
     const magnifier = (x, y, o) => {
-      o = o || {}; const s = o.s || 1;
-      L(x + 12 * s, y + 12 * s, x + 30 * s, y + 30 * s, { strokeWidth: 4.5 });
-      O(x, y, 34 * s, solid(C.glass));
+      o = o || {}; const s = o.s || 1, k = Math.min(1.4, Math.max(0.8, s));
+      L(x + 11 * s, y + 11 * s, x + 19 * s, y + 19 * s, { strokeWidth: 3 * k, roughness: 0.6 });
+      cap(L(x + 18 * s, y + 18 * s, x + 31 * s, y + 31 * s, { strokeWidth: 6.5 * k, roughness: 0.6 }));
+      O(x, y, 34 * s, Object.assign(solid(C.glass), { strokeWidth: 3.5 * k }));
     };
     // 吊り照明。x: 中心、y: 天井、{ on: 点灯, floor: 明かりが届く y, spread: 明かりの半幅 }
     const lamp = (x, y, o) => {
-      o = o || {}; const drop = o.drop || 30;
+      o = o || {}; const drop = o.drop || 30, t = y + drop;
       if (o.on && o.floor) {
         const sp = o.spread || 70;
-        PG([[x - 18, y + drop + 20], [x + 18, y + drop + 20], [x + sp, o.floor], [x - sp, o.floor]],
+        PG([[x - 18, t + 20], [x + 18, t + 20], [x + sp, o.floor], [x - sp, o.floor]],
           { stroke: 'none', fill: C.light, fillStyle: 'hachure', hachureGap: 6, fillWeight: 2.5, hachureAngle: -60 });
       }
-      L(x, y, x, y + drop, { strokeWidth: 2 });
-      const shade = [[x - 10, y + drop], [x + 10, y + drop], [x + 22, y + drop + 18], [x - 22, y + drop + 18]];
-      add(rc.polygon(shade, under(C.raised)));
-      PG(shade, o.on ? solid(C.body) : Object.assign(solid(C.raised), { strokeWidth: 2 }));
-      if (o.on) O(x, y + drop + 21, 9, { strokeWidth: 1.5, roughness: 0.5, fill: C.light, fillStyle: 'solid' });
+      L(x, y, x, t, { strokeWidth: 2 });
+      O(x, t + 19, 13, { strokeWidth: 1.5, roughness: 0.5, fill: o.on ? C.light : C.raised, fillStyle: 'solid' });
+      PH(`M ${x - 23} ${t + 18} C ${x - 23} ${t + 7}, ${x - 13} ${t}, ${x - 5} ${t} L ${x + 5} ${t} C ${x + 13} ${t}, ${x + 23} ${t + 7}, ${x + 23} ${t + 18} Z`,
+        o.on ? solid(C.body) : Object.assign(solid(C.raised), { strokeWidth: 2 }));
     };
     // 棒グラフ。x: 左、b: 底、vals: 高さ（px）、{ w, gap, main: 主役の番号, labels: [上の数字], over: [赤くする番号], limit: 限度の線の高さ（px）, limitLabel: 線の名前, base: 底の線を引く }
     const bars = (x, b, vals, o) => {
@@ -324,97 +376,115 @@
       o = o || {}; const s = o.s || 1;
       const col = o.color || { check: C.green, cross: C.red, alert: C.red, info: C.blue }[kind] || C.ink;
       const w = { stroke: col, strokeWidth: 3.5 * Math.max(0.8, s), roughness: 0.6 };
-      const pt = (dx, dy) => O(x + dx * s, y + dy * s, 5 * s, { stroke: col, strokeWidth: 1, roughness: 0.4, fill: col, fillStyle: 'solid' });
+      const pt = (dx, dy) => blob(x + dx * s, y + dy * s, 5.5 * s, col);
       if (kind === 'alert') {
-        const tri = [[x, y - 23 * s], [x + 25 * s, y + 19 * s], [x - 25 * s, y + 19 * s]];
-        add(rc.polygon(tri, under())); PG(tri, { stroke: col, roughness: 0.9 });
-        L(x, y - 8 * s, x, y + 5 * s, w); pt(0, 12);
+        const tri = [[x, y - 24 * s], [x + 26 * s, y + 19 * s], [x - 26 * s, y + 19 * s]];
+        add(rc.polygon(tri, under())); cap(PG(tri, { stroke: col, roughness: 0.8 }));
+        cap(L(x, y - 9 * s, x, y + 4 * s, w)); pt(0, 12);
         return;
       }
       add(rc.circle(x, y, 44 * s, under())); O(x, y, 44 * s, { stroke: col, roughness: 0.9 });
-      if (kind === 'check') PL([[x - 10 * s, y + 1 * s], [x - 3 * s, y + 9 * s], [x + 11 * s, y - 9 * s]], w);
-      else if (kind === 'cross') { L(x - 9 * s, y - 9 * s, x + 9 * s, y + 9 * s, w); L(x + 9 * s, y - 9 * s, x - 9 * s, y + 9 * s, w); }
-      else if (kind === 'clock') { L(x, y, x, y - 12 * s, w); L(x, y, x + 9 * s, y + 5 * s, w); }
-      else if (kind === 'info') { pt(0, -10); L(x, y - 2 * s, x, y + 11 * s, w); }
+      if (kind === 'check') cap(PL([[x - 10 * s, y + 1 * s], [x - 3 * s, y + 9 * s], [x + 11 * s, y - 9 * s]], w));
+      else if (kind === 'cross') { cap(L(x - 8.5 * s, y - 8.5 * s, x + 8.5 * s, y + 8.5 * s, w)); cap(L(x + 8.5 * s, y - 8.5 * s, x - 8.5 * s, y + 8.5 * s, w)); }
+      else if (kind === 'clock') {
+        for (let i = 0; i < 4; i++) { const a = (Math.PI / 2) * i; L(x + 15 * s * Math.cos(a), y + 15 * s * Math.sin(a), x + 18.5 * s * Math.cos(a), y + 18.5 * s * Math.sin(a), { stroke: col, strokeWidth: 1.5, roughness: 0.3 }); }
+        cap(PL([[x, y - 12 * s], [x, y], [x + 8 * s, y + 5 * s]], Object.assign({}, w, { strokeWidth: 3 * Math.max(0.8, s) })));
+      }
+      else if (kind === 'info') { pt(0, -10); cap(L(x, y - 2 * s, x, y + 11 * s, w)); }
       else if (kind === 'question') {
-        P(`M ${x - 7 * s} ${y - 6 * s} q 0 ${-8 * s} ${7 * s} ${-8 * s} q ${8 * s} 0 ${8 * s} ${7 * s} q 0 ${5 * s} ${-8 * s} ${9 * s} v ${3 * s}`, w);
+        cap(P(`M ${x - 7 * s} ${y - 6 * s} q 0 ${-8 * s} ${7 * s} ${-8 * s} q ${8 * s} 0 ${8 * s} ${7 * s} q 0 ${5 * s} ${-8 * s} ${9 * s} v ${3 * s}`, w));
         pt(0, 12);
       }
     };
     // 雲（外のサービス）。x: 中心、b: 底
     const cloud = (x, b, o) => {
       o = o || {}; const s = o.s || 1;
-      const d = `M ${x - 30 * s} ${b} h ${60 * s} a ${15 * s} ${15 * s} 0 0 0 ${2 * s} ${-30 * s} a ${20 * s} ${20 * s} 0 0 0 ${-36 * s} ${-10 * s} a ${14 * s} ${14 * s} 0 0 0 ${-24 * s} ${12 * s} a ${14 * s} ${14 * s} 0 0 0 ${-2 * s} ${28 * s} Z`;
+      const d = `M ${x - 31 * s} ${b} h ${60 * s} a ${15 * s} ${15 * s} 0 0 0 ${3 * s} ${-30 * s} a ${21 * s} ${21 * s} 0 0 0 ${-38 * s} ${-11 * s} a ${14 * s} ${14 * s} 0 0 0 ${-23 * s} ${13 * s} a ${14 * s} ${14 * s} 0 0 0 ${-2 * s} ${28 * s} Z`;
       add(rc.path(d, under())); P(d, { roughness: 0.8 });
     };
-    // 銀行。x: 中心、b: 底
+    // 銀行。三角の屋根・4本の柱・2段の階段。x: 中心、b: 底
     const bank = (x, b, o) => {
-      o = o || {}; const s = o.s || 1;
-      const roof = [[x - 40 * s, b - 48 * s], [x, b - 74 * s], [x + 40 * s, b - 48 * s]];
-      PG(roof, Object.assign(solid(C.stone), { roughness: 0.8 }));
-      for (const dx of [-24, 0, 24]) RH(x + (dx - 6) * s, b - 48 * s, 12 * s, 38 * s, Object.assign(solid(C.stone), { strokeWidth: 2 }));
-      RH(x - 40 * s, b - 10 * s, 80 * s, 10 * s, solid(C.stone));
+      o = o || {}; const s = o.s || 1, st = Object.assign(solid(C.stone), { strokeWidth: 2 });
+      for (const dx of [-27, -9, 9, 27]) RH(x + (dx - 4.5) * s, b - 47 * s, 9 * s, 34 * s, st);
+      RH(x - 36 * s, b - 14 * s, 72 * s, 7 * s, st);
+      RH(x - 42 * s, b - 7 * s, 84 * s, 7 * s, st);
+      RH(x - 37 * s, b - 53 * s, 74 * s, 7 * s, st);
+      GH([[x - 41 * s, b - 53 * s], [x, b - 77 * s], [x + 41 * s, b - 53 * s]], Object.assign(solid(C.stone), { roughness: 0.8 }));
+      O(x, b - 61.5 * s, 8 * s, { strokeWidth: 1.5, roughness: 0.5 });
     };
     // 硬貨（お金）。x: 中心、b: 底
     const coin = (x, b, o) => {
-      o = o || {}; const s = o.s || 1, y = b - 28 * s, w = { strokeWidth: 3, roughness: 0.6 };
+      o = o || {}; const s = o.s || 1, y = b - 28 * s, w = { strokeWidth: 2.5 * Math.max(0.8, s), roughness: 0.5 };
       O(x, y, 56 * s, Object.assign(solid(C.gold), { roughness: 0.9 }));
-      PL([[x - 10 * s, y - 15 * s], [x, y - 2 * s], [x + 10 * s, y - 15 * s]], w); L(x, y - 2 * s, x, y + 16 * s, w);
-      L(x - 9 * s, y + 1 * s, x + 9 * s, y + 1 * s, w); L(x - 9 * s, y + 8 * s, x + 9 * s, y + 8 * s, w);
+      O(x, y, 43 * s, { strokeWidth: 1.5, roughness: 0.6 });
+      cap(PL([[x - 8 * s, y - 12 * s], [x, y - 1 * s], [x + 8 * s, y - 12 * s]], w)); cap(L(x, y - 1 * s, x, y + 13 * s, w));
+      cap(L(x - 7 * s, y + 1 * s, x + 7 * s, y + 1 * s, w)); cap(L(x - 7 * s, y + 7 * s, x + 7 * s, y + 7 * s, w));
     };
     // 封筒（メール・通知）。x: 中心、b: 底
     const mail = (x, b, o) => {
       o = o || {}; const s = o.s || 1;
       RH(x - 36 * s, b - 50 * s, 72 * s, 50 * s, solid(C.kraft));
-      PL([[x - 35 * s, b - 49 * s], [x, b - 22 * s], [x + 35 * s, b - 49 * s]], { strokeWidth: 2, roughness: 0.8 });
+      for (const m of [-1, 1]) L(x + m * 35 * s, b - 1 * s, x + m * 6 * s, b - 26 * s, { strokeWidth: 1.5, roughness: 0.6 });
+      GH([[x - 36 * s, b - 50 * s], [x, b - 20 * s], [x + 36 * s, b - 50 * s]], Object.assign(solid(C.kraft), { strokeWidth: 2, roughness: 0.8 }));
     };
     // カレンダー（日付・期限）。x: 中心、b: 底
     const calendar = (x, b, o) => {
       o = o || {}; const s = o.s || 1;
       RH(x - 31 * s, b - 60 * s, 62 * s, 60 * s, solid(C.raised));
-      RH(x - 31 * s, b - 60 * s, 62 * s, 15 * s, Object.assign(solid(C.red), { roughness: 0.8 }));
-      for (const dx of [-15, 15]) L(x + dx * s, b - 68 * s, x + dx * s, b - 55 * s, { strokeWidth: 3, roughness: 0.5 });
-      [[-17, -32], [0, -32], [17, -32], [-17, -15], [0, -15], [17, -15]].forEach(([dx, dy], i) =>
-        R(x + (dx - 5) * s, b + (dy - 5) * s, 10 * s, 10 * s, { strokeWidth: 1, roughness: 0.5, stroke: i === 4 ? C.red : C.grey, fill: i === 4 ? C.red : C.sunken, fillStyle: 'solid' }));
+      RH(x - 31 * s, b - 60 * s, 62 * s, 16 * s, Object.assign(solid(C.red), { roughness: 0.8 }));
+      for (const dx of [-15, 15]) cap(L(x + dx * s, b - 67 * s, x + dx * s, b - 55 * s, { strokeWidth: 3.5 * Math.max(0.8, s), roughness: 0.4 }));
+      for (let r = 0; r < 2; r++) for (let c = 0; c < 4; c++) {
+        const due = r === 1 && c === 2;
+        R(x + (-24 + c * 13) * s, b + (-37 + r * 16) * s, 9 * s, 9 * s, { strokeWidth: 1, roughness: 0.5, stroke: due ? C.red : C.grey, fill: due ? C.red : C.sunken, fillStyle: 'solid' });
+      }
     };
     // かぎ（認証・権限）。x: 中心、b: 底
     const key = (x, b, o) => {
-      o = o || {}; const s = o.s || 1, y = b - 18 * s, w = { strokeWidth: 3.5, roughness: 0.6 };
-      L(x - 8 * s, y, x + 36 * s, y, w); L(x + 22 * s, y, x + 22 * s, y + 11 * s, w); L(x + 34 * s, y, x + 34 * s, y + 14 * s, w);
-      O(x - 22 * s, y, 32 * s, Object.assign(solid(C.gold), { strokeWidth: 3, roughness: 0.8 })); O(x - 22 * s, y, 9 * s, { strokeWidth: 1.5, roughness: 0.5, fill: C.raised, fillStyle: 'solid' });
+      o = o || {}; const s = o.s || 1, y = b - 20 * s, p = (dx, dy) => [x + dx * s, y + dy * s];
+      PG([p(-8, -3.5), p(38, -3.5), p(38, 15), p(31.5, 15), p(31.5, 3.5), p(27, 3.5), p(27, 11), p(20.5, 11), p(20.5, 3.5), p(-8, 3.5)],
+        Object.assign(solid(C.gold), { strokeWidth: 2, roughness: 0.6 }));
+      O(x - 22 * s, y, 33 * s, Object.assign(solid(C.gold), { roughness: 0.8 }));
+      O(x - 25 * s, y, 11 * s, { strokeWidth: 1.5, roughness: 0.5, fill: C.raised, fillStyle: 'solid' });
     };
     // 盾（守る）。x: 中心、b: 底
     const shield = (x, b, o) => {
       o = o || {}; const s = o.s || 1;
-      const d = `M ${x} ${b} C ${x - 22 * s} ${b - 10 * s}, ${x - 30 * s} ${b - 28 * s}, ${x - 30 * s} ${b - 58 * s} L ${x} ${b - 70 * s} L ${x + 30 * s} ${b - 58 * s} C ${x + 30 * s} ${b - 28 * s}, ${x + 22 * s} ${b - 10 * s}, ${x} ${b} Z`;
-      P(d, Object.assign(solid(C.steel), { roughness: 0.8 }));
-      PL([[x - 12 * s, b - 37 * s], [x - 3 * s, b - 27 * s], [x + 13 * s, b - 48 * s]], { strokeWidth: 3.5, roughness: 0.6 });
+      const d = k => { const X = v => x + v * k * s, Y = v => b - 36 * s - (v - 36) * k * s; return `M ${X(0)} ${Y(0)} C ${X(-22)} ${Y(10)}, ${X(-30)} ${Y(28)}, ${X(-30)} ${Y(58)} L ${X(0)} ${Y(70)} L ${X(30)} ${Y(58)} C ${X(30)} ${Y(28)}, ${X(22)} ${Y(10)}, ${X(0)} ${Y(0)} Z`; };
+      P(d(1), Object.assign(solid(C.steel), { roughness: 0.8 }));
+      P(d(0.78), { strokeWidth: 1.5, roughness: 0.6 });
+      cap(PL([[x - 10 * s, b - 37 * s], [x - 3 * s, b - 29 * s], [x + 11 * s, b - 47 * s]], { strokeWidth: 3.5 * Math.max(0.8, s), roughness: 0.6 }));
     };
-    // 虫（不具合）。x: 中心、b: 底
+    // 虫（不具合。てんとう虫）。x: 中心、b: 底
     const bug = (x, b, o) => {
-      o = o || {}; const s = o.s || 1, y = b - 26 * s, w = { strokeWidth: 2, roughness: 0.7 };
+      o = o || {}; const s = o.s || 1, y = b - 26 * s, w = { strokeWidth: 2, roughness: 0.6 };
       for (const k of [-1, 1]) {
-        for (const dy of [-12, 0, 12]) L(x + k * 14 * s, y + dy * s, x + k * 32 * s, y + (dy * 1.7 - 2) * s, w);
-        L(x + k * 5 * s, b - 58 * s, x + k * 13 * s, b - 72 * s, w);
+        [[-13, -12], [0, 2], [12, 14]].forEach(([dy, ey]) => cap(PL([[x + k * 14 * s, y + dy * s], [x + k * 25 * s, y + (dy + ey) / 2 * s - 3 * s], [x + k * 32 * s, y + (dy + ey) * s - dy * 0.2 * s]], w)));
+        cap(P(`M ${x + k * 5 * s} ${b - 60 * s} q ${k * 2 * s} ${-9 * s} ${k * 10 * s} ${-12 * s}`, w));
       }
-      add(rc.ellipse(x, y, 38 * s, 48 * s, base(solid(C.red)))); L(x, y - 22 * s, x, y + 23 * s, w);
-      O(x, b - 54 * s, 20 * s, Object.assign(solid(C.body), { roughness: 0.8 }));
+      O(x, b - 54 * s, 21 * s, Object.assign(solid(C.body), { roughness: 0.8 }));
+      add(rc.ellipse(x, y, 38 * s, 48 * s, base(solid(C.red)))); L(x, y - 23 * s, x, y + 23 * s, w);
+      for (const k of [-1, 1]) [[9, -11], [10, 3], [7, 15]].forEach(([dx, dy]) => blob(x + k * dx * s, y + dy * s, 6.5 * s));
     };
-    // 旗（目標・節目）。x: 竿の位置、b: 底
+    // 旗（目標・節目）。風になびく。x: 竿の位置、b: 底
     const flag = (x, b, o) => {
-      o = o || {}; const s = o.s || 1;
-      const f = [[x, b - 74 * s], [x + 48 * s, b - 60 * s], [x, b - 44 * s]];
-      PG(f, Object.assign(solid(C.red), { roughness: 0.8 }));
-      L(x, b, x, b - 76 * s, { strokeWidth: 3.5, roughness: 0.6 });
+      o = o || {}; const s = o.s || 1, X = v => x + v * s, Y = v => b - v * s;
+      P(`M ${x} ${Y(74)} C ${X(16)} ${Y(83)}, ${X(30)} ${Y(65)}, ${X(50)} ${Y(72)} L ${X(50)} ${Y(46)} C ${X(30)} ${Y(39)}, ${X(16)} ${Y(57)}, ${x} ${Y(48)} Z`, Object.assign(solid(C.red), { roughness: 0.8 }));
+      cap(L(x, b, x, Y(78), { strokeWidth: 3.5 * Math.max(0.8, s), roughness: 0.5 }));
+      blob(x, Y(80), 7 * s);
+      cap(L(X(-9), b - 1, X(9), b - 1, { strokeWidth: 4 * Math.max(0.8, s), roughness: 0.5 }));
     };
-    // 電球（気づき・案）。x: 中心、b: 底
+    // 電球（気づき・案）。光の線が出る。x: 中心、b: 底
     const bulb = (x, b, o) => {
-      o = o || {}; const s = o.s || 1;
-      O(x, b - 46 * s, 46 * s, Object.assign(solid(C.light), { roughness: 0.9 }));
-      RH(x - 10 * s, b - 24 * s, 20 * s, 16 * s, Object.assign(solid(C.steel), { strokeWidth: 2, roughness: 0.8 }));
-      L(x - 9 * s, b - 16 * s, x + 9 * s, b - 16 * s, { strokeWidth: 2, roughness: 0.6 });
-      L(x - 6 * s, b - 5 * s, x + 6 * s, b - 5 * s, { strokeWidth: 3, roughness: 0.5 });
-      PL([[x - 7 * s, b - 46 * s], [x - 3 * s, b - 38 * s], [x + 3 * s, b - 38 * s], [x + 7 * s, b - 46 * s]], { strokeWidth: 2, roughness: 0.6 });
+      o = o || {}; const s = o.s || 1, X = v => x + v * s, Y = v => b - v * s;
+      for (const a of [-90, -130, -50, -170, -10]) {
+        const r = (a * Math.PI) / 180;
+        cap(L(X(27 * Math.cos(r)), Y(47) + 27 * s * Math.sin(r), X(35 * Math.cos(r)), Y(47) + 35 * s * Math.sin(r), { strokeWidth: 2, roughness: 0.5 }));
+      }
+      P(`M ${X(-9)} ${Y(23)} C ${X(-9)} ${Y(30)}, ${X(-21)} ${Y(34)}, ${X(-21)} ${Y(47)} A ${21 * s} ${21 * s} 0 0 1 ${X(21)} ${Y(47)} C ${X(21)} ${Y(34)}, ${X(9)} ${Y(30)}, ${X(9)} ${Y(23)} Z`, Object.assign(solid(C.light), { roughness: 0.8 }));
+      P(`M ${X(-4)} ${Y(24)} L ${X(-7)} ${Y(40)} Q ${x} ${Y(50)} ${X(7)} ${Y(40)} L ${X(4)} ${Y(24)}`, { strokeWidth: 1.5, roughness: 0.5 });
+      RR(X(-10), Y(24), 20 * s, 15 * s, 2 * s, Object.assign(solid(C.steel), { strokeWidth: 2, roughness: 0.7 }));
+      for (const dy of [19, 14]) L(X(-10), Y(dy), X(10), Y(dy - 1.5), { strokeWidth: 1.5, roughness: 0.5 });
+      cap(L(X(-5), Y(5), X(5), Y(5), { strokeWidth: 4 * Math.max(0.8, s), roughness: 0.4 }));
     };
 
     // ── 見えない性質を見せる部品（速さ・昼と夜・釣り合い・1本道・置き場）──
@@ -423,61 +493,72 @@
       o = o || {}; const d = o.dir === -1 ? -1 : 1, n = o.n || 3, len = o.len || 34;
       for (let i = 0; i < n; i++) {
         const yy = y + (i - (n - 1) / 2) * 12, k = i % 2 ? 0.65 : 1;
-        L(x - d * 6, yy, x - d * (6 + len * k), yy, { strokeWidth: 2.5, roughness: 0.7 });
+        cap(L(x - d * 6, yy, x - d * (6 + len * k), yy, { strokeWidth: 2.5, roughness: 0.7 }));
       }
     };
-    // 太陽（昼）。x, y: 中心
+    // 太陽（昼）。長い光と短い光が交互に出る。x, y: 中心
     const sun = (x, y, o) => {
       o = o || {}; const s = o.s || 1;
-      for (let i = 0; i < 8; i++) { const a = (Math.PI / 4) * i; L(x + 30 * s * Math.cos(a), y + 30 * s * Math.sin(a), x + 42 * s * Math.cos(a), y + 42 * s * Math.sin(a), { strokeWidth: 2.5, roughness: 0.6 }); }
+      for (let i = 0; i < 12; i++) { const a = (Math.PI / 6) * i, r = i % 2 ? 38 : 43; cap(L(x + 29 * s * Math.cos(a), y + 29 * s * Math.sin(a), x + r * s * Math.cos(a), y + r * s * Math.sin(a), { strokeWidth: 2.5, roughness: 0.5 })); }
       O(x, y, 44 * s, Object.assign(solid(C.light), { roughness: 0.8 }));
     };
-    // 月（夜）。x, y: 中心
+    // 月（夜）。三日月と、星。x, y: 中心
     const moon = (x, y, o) => {
       o = o || {}; const s = o.s || 1, r = 24 * s;
       const pts = [];
       for (let i = 0; i <= 12; i++) { const t = -Math.PI * 0.42 - (Math.PI * 1.16 * i) / 12; pts.push([x + r * Math.cos(t), y + r * Math.sin(t)]); }
       for (let i = 12; i >= 0; i--) { const t = -Math.PI * 0.42 - (Math.PI * 1.16 * i) / 12; pts.push([x + r * 0.5 + r * 0.9 * Math.cos(t), y + r * 0.9 * Math.sin(t) * 1.02]); }
       PG(pts, Object.assign(solid(C.gold), { roughness: 0.5 }));
-      for (const [dx, dy] of [[34, -18], [44, 10]]) { L(x + (dx - 5) * s, y + dy * s, x + (dx + 5) * s, y + dy * s, { strokeWidth: 2, roughness: 0.4 }); L(x + dx * s, y + (dy - 5) * s, x + dx * s, y + (dy + 5) * s, { strokeWidth: 2, roughness: 0.4 }); }
+      for (const [dx, dy, q] of [[34, -18, 7], [45, 9, 5]]) {
+        const cx = x + dx * s, cy = y + dy * s, a = q * s, c = a * 0.28;
+        PG([[cx, cy - a], [cx + c, cy - c], [cx + a, cy], [cx + c, cy + c], [cx, cy + a], [cx - c, cy + c], [cx - a, cy], [cx - c, cy - c]], { strokeWidth: 1.2, roughness: 0.3, fill: C.gold, fillStyle: 'solid' });
+      }
     };
     // 天秤（一方を取ると他方が下がる）。x: 中心、b: 底、{ s, tilt: -1 左が下がる / 0 釣り合う / 1 右が下がる }
     // → { left, right }（皿の上面の中心。載せる物の x, b に渡す）
     const scale = (x, b, o) => {
-      o = o || {}; const s = o.s || 1, t = (o.tilt || 0) * 26 * s, arm = 120 * s, top = b - 150 * s;
-      PG([[x - 34 * s, b], [x + 34 * s, b], [x + 12 * s, b - 16 * s], [x - 12 * s, b - 16 * s]], Object.assign(solid(C.steel), { strokeWidth: 2 }));
-      L(x, b - 16 * s, x, top, { strokeWidth: 4.5, roughness: 0.6 });
-      L(x - arm, top - t, x + arm, top + t, { strokeWidth: 4.5, roughness: 0.6 });
-      O(x, top, 12 * s, { strokeWidth: 2, roughness: 0.5, fill: C.ink, fillStyle: 'solid' });
+      o = o || {}; const s = o.s || 1, t = (o.tilt || 0) * 26 * s, arm = 120 * s, top = b - 150 * s, k = Math.max(0.8, s);
+      RR(x - 36 * s, b - 8 * s, 72 * s, 8 * s, 2 * s, Object.assign(solid(C.steelDark), { strokeWidth: 2 }));
+      GH([[x - 16 * s, b - 8 * s], [x + 16 * s, b - 8 * s], [x + 6 * s, b - 22 * s], [x - 6 * s, b - 22 * s]], Object.assign(solid(C.steel), { strokeWidth: 2 }));
+      L(x, b - 22 * s, x, top, { strokeWidth: 4.5 * k, roughness: 0.6 });
+      cap(L(x - arm, top - t, x + arm, top + t, { strokeWidth: 4.5 * k, roughness: 0.6 }));
+      O(x, top, 13 * s, { strokeWidth: 2, roughness: 0.5, fill: C.gold, fillStyle: 'solid' });
       const pan = (px, py) => {
         const y = py + 62 * s;
-        L(px, py, px - 34 * s, y, { strokeWidth: 2, roughness: 0.6 }); L(px, py, px + 34 * s, y, { strokeWidth: 2, roughness: 0.6 });
-        P(`M ${px - 42 * s} ${y} L ${px + 42 * s} ${y} Q ${px} ${y + 22 * s} ${px - 42 * s} ${y} Z`, Object.assign(solid(C.steel), { strokeWidth: 2, roughness: 0.7 }));
+        L(px, py, px - 34 * s, y, { strokeWidth: 1.5, roughness: 0.6 }); L(px, py, px + 34 * s, y, { strokeWidth: 1.5, roughness: 0.6 });
+        blob(px, py, 6 * s);
+        PH(`M ${px - 42 * s} ${y} L ${px + 42 * s} ${y} Q ${px} ${y + 24 * s} ${px - 42 * s} ${y} Z`, Object.assign(solid(C.steel), { strokeWidth: 2, roughness: 0.7 }));
         return [px, y];
       };
       return { left: pan(x - arm, top - t), right: pan(x + arm, top + t) };
     };
-    // 川にかかる橋（そこしか通れない所）。x1〜x2: 川の幅、y: 道の高さ、{ broken: 落ちている, depth }
+    // 川にかかる橋（そこしか通れない所）。板を並べた橋。x1〜x2: 川の幅、y: 道の高さ、{ broken: 落ちている, depth }
     // 両岸の地面は ground で y に引く。物は y に立たせる
     const bridge = (x1, x2, y, o) => {
       o = o || {}; const dp = o.depth || 90, w = x2 - x1;
       PL([[x1, y], [x1, y + dp]], { strokeWidth: 2.5 }); PL([[x2, y], [x2, y + dp]], { strokeWidth: 2.5 });
       for (let i = 0; i < 2; i++) P(`M ${x1 + 6} ${y + dp - 26 + i * 16} q ${w / 8} -10 ${w / 4} 0 t ${w / 4} 0 t ${w / 4} 0 t ${w / 4 - 12} 0`, { stroke: C.water, strokeWidth: 3, roughness: 0.8 });
-      const plank = pts => PG(pts, Object.assign(solid(C.wood), { strokeWidth: 2.5 }));
+      const plank = pts => GH(pts, Object.assign(solid(C.wood), { strokeWidth: 2.5 }));
+      const seams = (a, c) => { const n = Math.max(1, Math.round((c - a) / 26)); for (let i = 1; i < n; i++) L(a + ((c - a) * i) / n, y + 1, a + ((c - a) * i) / n, y + 11, { strokeWidth: 1.2, roughness: 0.4 }); };
       if (o.broken) {
-        plank([[x1 - 4, y], [x1 + w * 0.34, y], [x1 + w * 0.34, y + 12], [x1 - 4, y + 12]]);
+        const e = x1 + w * 0.34;
+        plank([[x1 - 4, y], [e, y], [e - 5, y + 4], [e + 2, y + 8], [e - 3, y + 12], [x1 - 4, y + 12]]); seams(x1 - 4, e - 4);
         plank([[x2 + 4, y], [x2 - w * 0.34, y + 46], [x2 - w * 0.34 - 4, y + 57], [x2 + 4, y + 12]]);
-      } else plank([[x1 - 4, y], [x2 + 4, y], [x2 + 4, y + 12], [x1 - 4, y + 12]]);
+      } else { plank([[x1 - 4, y], [x2 + 4, y], [x2 + 4, y + 12], [x1 - 4, y + 12]]); seams(x1 - 4, x2 + 4); }
     };
-    // 棚（遠くの置き場・倉庫）。x: 中心、b: 底、{ w, rows, n: 1段の冊数 }
+    // 棚（遠くの置き場・倉庫）。高さの違う本が並ぶ。x: 中心、b: 底、{ w, rows, n: 1段の冊数 }
     const shelf = (x, b, o) => {
       o = o || {}; const w = o.w || 130, rows = o.rows || 3, n = o.n || 5, rh = 54, h = rows * rh + 12;
+      const tall = [1, 0.8, 0.92, 0.7, 0.86, 1, 0.76], cover = [C.raised, C.kraft, C.raised, C.glass, C.stone];
       RH(x - w / 2, b - h, w, h, solid(C.wood));
       for (let r = 0; r < rows; r++) {
-        const y = b - h + 8 + r * rh;
+        const y = b - h + 8 + r * rh, bot = y + rh - 6;
         R(x - w / 2 + 8, y, w - 16, rh - 6, Object.assign(solid(C.raised), { strokeWidth: 2 }));
-        const bw = (w - 28) / n;
-        for (let i = 0; i < n; i++) R(x - w / 2 + 14 + i * bw, y + 8, bw - 5, rh - 16, { strokeWidth: 1.5, roughness: 0.7 });
+        const bw = (w - 26) / n;
+        for (let i = 0; i < n; i++) {
+          const bh = (rh - 14) * tall[(i + r * 2) % tall.length];
+          R(x - w / 2 + 13 + i * bw, bot - bh - 1, bw - 3, bh, { strokeWidth: 1.5, roughness: 0.6, fill: cover[(i + r) % cover.length], fillStyle: 'solid' });
+        }
       }
     };
 
@@ -528,26 +609,27 @@
       if (label) T(x + w / 2, y + h / 2 + 6, label, { size: o.size || 18, anchor: 'middle', halo: true });
     };
 
-    // スマホ。x: 中心、b: 底
+    // スマホ。角の丸い本体・画面・受話口。x: 中心、b: 底
     const phone = (x, b, o) => {
       o = o || {}; const s = o.s || 1, w = 46 * s, h = 80 * s;
-      RH(x - w / 2, b - h, w, h, solid(C.body));
-      R(x - w / 2 + 6 * s, b - h + 10 * s, w - 12 * s, h - 26 * s, { stroke: 'none', roughness: 0.7, fill: C.glass, fillStyle: 'solid' });
-      L(x - 7 * s, b - 8 * s, x + 7 * s, b - 8 * s, { stroke: C.raised, strokeWidth: 2, roughness: 0.6 });
+      RR(x - w / 2, b - h, w, h, 7 * s, solid(C.body));
+      R(x - w / 2 + 5 * s, b - h + 11 * s, w - 10 * s, h - 25 * s, { stroke: 'none', roughness: 0.6, fill: C.glass, fillStyle: 'solid' });
+      cap(L(x - 5 * s, b - h + 6 * s, x + 5 * s, b - h + 6 * s, { stroke: C.steel, strokeWidth: 2, roughness: 0.4 }));
+      cap(L(x - 7 * s, b - 7 * s, x + 7 * s, b - 7 * s, { stroke: C.raised, strokeWidth: 2.5, roughness: 0.5 }));
     };
-    // 金庫。x: 中心、b: 底
+    // 金庫。扉・目盛りのあるダイヤル・取っ手。x: 中心、b: 底
     const safe = (x, b, o) => {
-      o = o || {}; const s = o.s || 1, w = 104 * s, h = 96 * s, f = 8 * s, y = b - f - h;
-      L(x - w / 2 + 14 * s, b - f, x - w / 2 + 14 * s, b); L(x + w / 2 - 14 * s, b - f, x + w / 2 - 14 * s, b);
-      RH(x - w / 2, y, w, h, solid(C.steelDark));
-      RH(x - w / 2 + 12 * s, y + 12 * s, w - 24 * s, h - 24 * s, solid(C.steel));
-      const cx = x + 6 * s, cy = y + h / 2, r = 15 * s;
-      for (const a of [0, Math.PI / 2, Math.PI / 4, -Math.PI / 4]) {
-        L(cx - (r + 6 * s) * Math.cos(a), cy - (r + 6 * s) * Math.sin(a), cx + (r + 6 * s) * Math.cos(a), cy + (r + 6 * s) * Math.sin(a), { strokeWidth: 2, roughness: 0.6 });
-      }
+      o = o || {}; const s = o.s || 1, w = 104 * s, h = 96 * s, f = 8 * s, y = b - f - h, k = Math.max(0.8, s);
+      for (const m of [-1, 1]) RH(x + m * (w / 2 - 20 * s) - 7 * s, b - f, 14 * s, f, Object.assign(solid(C.body), { strokeWidth: 2 }));
+      RR(x - w / 2, y, w, h, 5 * s, solid(C.steelDark));
+      RH(x - w / 2 + 11 * s, y + 11 * s, w - 22 * s, h - 22 * s, solid(C.steel));
+      const cx = x - 6 * s, cy = y + h / 2, r = 16 * s;
+      for (let i = 0; i < 8; i++) { const a = (Math.PI / 4) * i; L(cx + (r + 2 * s) * Math.cos(a), cy + (r + 2 * s) * Math.sin(a), cx + (r + 7 * s) * Math.cos(a), cy + (r + 7 * s) * Math.sin(a), { strokeWidth: 2, roughness: 0.5 }); }
       O(cx, cy, r * 2, Object.assign(solid(C.raised), { roughness: 0.8 }));
-      O(cx, cy, 6 * s, { strokeWidth: 1, roughness: 0.4, fill: C.ink, fillStyle: 'solid' });
-      for (const dy of [0.3, 0.7]) L(x - w / 2 + 12 * s, y + h * dy - 6 * s, x - w / 2 + 12 * s, y + h * dy + 6 * s, { strokeWidth: 5, roughness: 0.5 });
+      cap(L(cx, cy, cx + 7 * s, cy - 8 * s, { strokeWidth: 2.5 * k, roughness: 0.4 }));
+      blob(cx, cy, 7 * s);
+      cap(L(x + 27 * s, cy - 13 * s, x + 27 * s, cy + 13 * s, { strokeWidth: 5.5 * k, roughness: 0.5 }));
+      for (const dy of [0.3, 0.7]) cap(L(x - w / 2 + 11 * s, y + h * dy - 6 * s, x - w / 2 + 11 * s, y + h * dy + 6 * s, { strokeWidth: 5 * k, roughness: 0.5 }));
     };
 
     // 状態（だ円）。x, y: 中心、{ w, role: 'main' }
