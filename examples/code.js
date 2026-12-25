@@ -1,7 +1,7 @@
 // code の見本。HTML 側に <svg id="s"> を置き、rough.js と zukai.js の後に読み込む。
 // 印刷した紙のコードに、ペンで書き込む。色は構文ではなく意味に付ける（青＝注目、赤＝消す、緑＝足す）。
 document.getElementById('s').setAttribute('aria-label', '振込のコードの3つの見せ方。注目する行は青のマーカーで「不正なら、ここで止まる」。変える行は赤で消し、緑で足して「同じ依頼を、二重に記帳しない」。図とつなぐときは、不正を確かめる行が不正検知へ、記帳する行が勘定系へつながる。');
-const z = Zukai.create(document.getElementById('s'), { width: 1200, height: 1000 }), C = z.C;
+const z = Zukai.create(document.getElementById('s'), { width: 1040, height: 1000 }), C = z.C;
 z.heading(60, 56, 'コードは、印刷した紙にペンで書き込む');
 const X = 60, W = 540, NOTE = 700;
 
