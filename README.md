@@ -50,10 +50,12 @@ Claude は、問いを1つ決め、型を選び、部品で描き、確かめる
 | 確認 | 見るもの |
 |---|---|
 | 削る | 隠しても伝わる要素・線・名前 |
-| 検査 | 文字の重なり・はみ出し・小さすぎる文字・線が文字を貫く所 |
+| 検査 | 文字の重なり・はみ出し・小さすぎる文字・線が文字を貫く所・矢印の交差・そろえ忘れ・余白の偏り・箱の中の文 |
+| 色覚 | 赤と緑を見分けにくい見え方でも、注意と OK の区別が付くか |
 | 文字抜きテスト | 文字を消した絵だけで、伝えたい1文が言えるか |
 | 3秒テスト | 最初に目が行く所と、読み取った1文が、結論と合うか |
 | 事実の校正 | つながる先・順番・名前が、元の資料と合うか |
+| 前後の比べ | 直した図が、直す前より速く読み取れるか |
 
 ## 使い方
 
@@ -104,6 +106,7 @@ npm install
 node scripts/render.mjs examples/sequence.html out.png
 node scripts/render.mjs examples/scene.html out-notext.png --no-text   # 文字を消す（文字抜きテスト）
 node scripts/render.mjs examples/flow-play.html out-3s.png --at=3      # 動く図の、3秒の時点
+node scripts/render.mjs examples/parts.html out-d.png --cvd=d          # 赤と緑を見分けにくい色覚（D型）の見え方
 ```
 
 CDN の読み込みは、このリポジトリと `node_modules` のファイルに差し替わるので、ネットワークが無くても動く。Chrome の場所は `CHROME_PATH` で渡せる。
@@ -126,6 +129,8 @@ CDN の読み込みは、このリポジトリと `node_modules` のファイル
 - 加藤雄士「体系図を活用した教授法に関する一考察」（知識の構造化＝知識化＋関連付け）
 - [diagram-design](https://github.com/cathrynlavery/diagram-design)（MIT、Cathryn Lavery）。型の骨組みと、削るテストの考え方を参考にした
 - [cns-skills](https://github.com/daydayup-xq/cns-skills) と [CNS Paper Figure Gallery](https://github.com/daydayup-xq/cns-paper-figure-gallery)（XQ）。全体図の構成（面の分け方・箱の中の小さな図）と、機械の検査・文脈なしのレビューの考え方を参考にした。コード・文章・画像は使っていない
+- 田中佐代子「魅力的な図表の描き方」（応用物理 93巻8号、2024）。色だけに頼らない配色、そろえ方、斜めの線の角度、表の罫線とそろえ方を参考にした
+- [PaperBanana](https://github.com/dwzhu-pku/PaperBanana)（Apache-2.0）。図を落第とする条件（矢印の交差・余白の偏り・箱の中の文）と、2枚を並べて比べる評価の考え方を参考にした。コード・文章・画像は使っていない
 - [rough.js](https://github.com/rough-stuff/rough) 4.6.6（MIT）
 - [Yusei Magic](https://github.com/tanukifont/YuseiMagic)（SIL Open Font License）。同梱せず、Google Fonts から読み込む
 - [aws-icons](https://github.com/MKAbuMattar/aws-icons)（MIT。中身は AWS Architecture Icons）、[gilbarbara/logos](https://github.com/gilbarbara/logos)（CC0）。`zukai-icons.js` を作るときに使う

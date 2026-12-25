@@ -62,7 +62,16 @@
     // ── 基本の線と面 ──
     const base = o => Object.assign({ roughness: 1.2, bowing: 1, stroke: C.ink, strokeWidth: 2.5, seed: seed++ }, o);
     const hach = (c, gap, o) => Object.assign({ fill: c, fillStyle: 'hachure', hachureGap: gap || 5, fillWeight: 1.5 }, o);
+    // 赤（注意）の面は網目にする。赤と緑は明るさが近く、色だけでは見分けにくい人がいる（SKILL.md 4章）
+    const mesh = (c, gap, o) => Object.assign({ fill: c, fillStyle: 'cross-hatch', hachureGap: gap || 8, fillWeight: 1.2 }, o);
     const solid = c => ({ fill: c, fillStyle: 'solid' });
+    // 機械の検査（scripts/render.mjs）のための目印。見た目は変えない
+    const tag = (n, kind, b, label) => {
+      n.setAttribute('data-z', kind);
+      if (b) n.setAttribute('data-b', b.join(' '));
+      if (label != null) n.setAttribute('data-label', label);
+      return n;
+    };
     const under = c => ({ fill: c || C.raised, fillStyle: 'solid', stroke: 'none', roughness: 0 });
     const L = (a, b, c, d, o) => add(rc.line(a, b, c, d, base(o)));
     const R = (x, y, w, h, o) => add(rc.rectangle(x, y, w, h, base(o)));
@@ -113,8 +122,7 @@
     const arrow = (pts, o) => {
       o = Object.assign({ strokeWidth: 2.5 }, o);
       const head = o.head || 13; delete o.head;
-      if (pts.length === 2) L(pts[0][0], pts[0][1], pts[1][0], pts[1][1], o);
-      else add(rc.curve(pts, base(o)));
+      tag(pts.length === 2 ? L(pts[0][0], pts[0][1], pts[1][0], pts[1][1], o) : add(rc.curve(pts, base(o))), 'arrow');
       tip(pts, head, o);
       return pts;
     };
@@ -122,7 +130,7 @@
     const elbow = (pts, o) => {
       o = Object.assign({ strokeWidth: 2.5 }, o);
       const head = o.head || 12; delete o.head;
-      PL(pts, o);
+      tag(PL(pts, o), 'arrow');
       tip(pts, head, o);
       return pts;
     };
@@ -301,7 +309,7 @@
       if (o.base) L(x - 12, b, x + span + 12, b, { strokeWidth: 2 });
       vals.forEach((v, i) => {
         const bx = x + i * (w + gap), over = o.over && o.over.includes(i);
-        RH(bx, b - v, w, v, over ? Object.assign(hach(C.red, 5), { stroke: C.red }) : i === o.main ? hach(C.ink, 3.5) : Object.assign(hach(C.grey, 5), { stroke: C.grey }));
+        RH(bx, b - v, w, v, over ? Object.assign(mesh(C.red, 7), { stroke: C.red }) : i === o.main ? hach(C.ink, 3.5) : Object.assign(hach(C.grey, 5), { stroke: C.grey }));
         if (o.labels) T(bx + w / 2, b - v - 14, o.labels[i], { size: o.size || 16, anchor: 'middle' });
       });
       if (o.limit) {
@@ -493,16 +501,17 @@
 
     // ── 構造図の箱（役割で形と色を決める）──
     // role: main（主役）/ system（システム・処理）/ data（データ）/ ext（外部）/ scope（範囲）
-    // accent: 'blue'（注目）/ 'red'（注意）/ 'green'（OK）。その色の枠と斜線にする
+    // accent: 'blue'（注目）/ 'red'（注意）/ 'green'（OK）。その色の枠と斜線にする。赤だけは網目（色だけで分けない）
     const box = (x, y, w, h, label, o) => {
       o = o || {}; const role = o.role || 'system', size = o.size || 18;
       const ac = o.accent && C[o.accent];
-      if (ac) RH(x, y, w, h, Object.assign(hach(ac, 7, { fillWeight: 1.2 }), { stroke: ac }));
-      else if (role === 'main') RH(x, y, w, h, solid(C.ink));
-      else if (role === 'data') RH(x, y, w, h, Object.assign(hach(C.grey, 6), { stroke: C.grey }));
-      else if (role === 'ext') R(x, y, w, h, { stroke: C.grey, strokeWidth: 2, strokeLineDash: [8, 6] });
-      else if (role === 'scope') R(x, y, w, h);
-      else RH(x, y, w, h, solid(C.raised));
+      const n = ac ? RH(x, y, w, h, Object.assign(o.accent === 'red' ? mesh(ac, 9) : hach(ac, 7, { fillWeight: 1.2 }), { stroke: ac }))
+        : role === 'main' ? RH(x, y, w, h, solid(C.ink))
+        : role === 'data' ? RH(x, y, w, h, Object.assign(hach(C.grey, 6), { stroke: C.grey }))
+        : role === 'ext' ? R(x, y, w, h, { stroke: C.grey, strokeWidth: 2, strokeLineDash: [8, 6] })
+        : role === 'scope' ? R(x, y, w, h)
+        : RH(x, y, w, h, solid(C.raised));
+      if (role !== 'scope') tag(n, 'box', [x, y, w, h], label);
       if (!label) return;
       if (role === 'scope') return T(x + 14, y + 20, label, { size: o.size || 16 });
       const ty = o.sub ? y + h / 2 - size * 0.55 : y + h / 2 + 1;
@@ -514,7 +523,7 @@
       o = o || {}; const ry = 9;
       const d = `M ${x} ${y + ry} v ${h - 2 * ry} a ${w / 2} ${ry} 0 0 0 ${w} 0 v ${-(h - 2 * ry)} a ${w / 2} ${ry} 0 0 0 ${-w} 0 Z`;
       add(rc.path(d, under()));
-      P(d, Object.assign(hach(C.grey, 6), { stroke: C.grey }));
+      tag(P(d, Object.assign(hach(C.grey, 6), { stroke: C.grey })), 'box', [x, y, w, h], label);
       add(rc.ellipse(x + w / 2, y + ry, w, ry * 2, base({ stroke: C.grey, fill: C.raised, fillStyle: 'solid' })));
       if (label) T(x + w / 2, y + h / 2 + 6, label, { size: o.size || 18, anchor: 'middle', halo: true });
     };
@@ -545,7 +554,7 @@
     const state = (x, y, label, o) => {
       o = o || {}; const size = o.size || 18, w = o.w || tw(label, size) + 64, h = o.h || 58, main = o.role === 'main';
       add(rc.ellipse(x, y, w, h, under()));
-      add(rc.ellipse(x, y, w, h, base(solid(main ? C.ink : C.raised))));
+      tag(add(rc.ellipse(x, y, w, h, base(solid(main ? C.ink : C.raised)))), 'box', [x - w / 2, y - h / 2, w, h], label);
       T(x, y + 1, label, { size, anchor: 'middle', fill: main ? C.onInk : C.ink });
     };
     // 始まりの点
@@ -553,7 +562,7 @@
     // 分岐（ひし形）。x, y: 中心
     const diamond = (x, y, w, h, label, o) => {
       const p = [[x, y - h / 2], [x + w / 2, y], [x, y + h / 2], [x - w / 2, y]];
-      add(rc.polygon(p, under())); PG(p, solid(C.raised));
+      add(rc.polygon(p, under())); tag(PG(p, solid(C.raised)), 'box', [x - w / 2, y - h / 2, w, h], label);
       if (label) T(x, y + 1, label, { size: (o && o.size) || 17, anchor: 'middle' });
     };
 
@@ -568,7 +577,7 @@
     // 帯つきの箱。上の帯に名前、下に小さな図を置く。x, y: 左上、{ main: 主役（帯が黒ベタ）, band: 帯の高さ, size } → 小さな図を置く場所 { x, y, w, h, cx, cy }
     const card = (x, y, w, h, label, o) => {
       o = o || {}; const band = o.band || 44, size = o.size || 20;
-      RH(x, y, w, h, solid(C.raised));
+      tag(RH(x, y, w, h, solid(C.raised)), 'box', [x, y, w, h], label);
       if (o.main) R(x, y, w, band, solid(C.ink));
       else L(x, y + band, x + w, y + band, { strokeWidth: 2 });
       T(x + w / 2, y + band / 2 + 1, label, { size, anchor: 'middle', fill: o.main ? C.onInk : C.ink });
@@ -579,7 +588,7 @@
     const gauge = (x, y, w, o) => {
       o = o || {}; const h = o.h || 30, tx = x + w * (o.at == null ? 0.7 : o.at);
       RH(x, y - h / 2, tx - x, h, Object.assign(hach(C.green, 6), { stroke: C.green, strokeWidth: 2 }));
-      RH(tx, y - h / 2, x + w - tx, h, Object.assign(hach(C.red, 6), { stroke: C.red, strokeWidth: 2 }));
+      RH(tx, y - h / 2, x + w - tx, h, Object.assign(mesh(C.red, 8), { stroke: C.red, strokeWidth: 2 }));
       L(tx, y - h / 2 - 16, tx, y + h / 2 + 16, { strokeWidth: 4, roughness: 0.6 });
       const pip = (u, col, sw) => O(x + w * u, y, h * 0.57, { fill: C.raised, fillStyle: 'solid', stroke: col, strokeWidth: sw, roughness: 0.6 });
       (o.ok || []).forEach(u => pip(u, C.ink, 2)); (o.ng || []).forEach(u => pip(u, C.red, 2.5));
@@ -865,7 +874,7 @@
     };
 
     return {
-      C, tw, base, hach, solid, L, R, O, P, PL, PG, RH, T, heading, sign, arrow, elbow, ground,
+      C, tw, base, hach, mesh, solid, L, R, O, P, PL, PG, RH, T, heading, sign, arrow, elbow, ground,
       person, figure, robot, crate, conveyor, queue, stack, desk, monitor, gate, board, doc, clipboard, lock, magnifier, lamp, bars, phone, safe,
       mark, cloud, bank, coin, mail, calendar, key, shield, bug, flag, bulb, icon,
       motion, sun, moon, scale, bridge, shelf,

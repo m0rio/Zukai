@@ -42,7 +42,7 @@ b = 1100;
 z.box(cx[0] - 62, b - 74, 124, 58, '箱'); name(cx[0], b + 26, 'box');
 z.box(cx[1] - 62, b - 74, 124, 58, '主役', { role: 'main' }); name(cx[1], b + 26, "box { role: 'main' }");
 z.box(cx[2] - 62, b - 74, 124, 58, '外部', { role: 'ext' }); name(cx[2], b + 26, "box { role: 'ext' }");
-z.cylinder(cx[3] - 58, b - 86, 116, 80, 'DB'); name(cx[3], b + 26, 'cylinder');
+z.cylinder(cx[3] - 58, b - 85, 116, 80, 'DB'); name(cx[3], b + 26, 'cylinder');
 z.state(cx[4], b - 45, '状態'); name(cx[4], b + 26, 'state');
 z.diamond(cx[5], b - 45, 136, 80, '分岐？'); name(cx[5], b + 26, 'diamond');
 
@@ -88,7 +88,7 @@ z.ground(680, 800, b); z.ground(960, 1160, b); z.bridge(800, 960, b, { depth: 60
 // 全体図の部品（面を分け、箱の中に小さな図を描く）
 b = 2440;
 z.zone(40, b - 190, 250, 190, '面'); name(165, b + 26, 'zone');
-const k1 = z.card(330, b - 190, 230, 190, '帯つきの箱');
+const k1 = z.card(330, b - 190, 234, 190, '帯つきの箱');
 z.bars(k1.x + 54, k1.y + k1.h - 26, [40, 70, 104], { w: 26, gap: 14, over: [2], limit: 86, limitLabel: '限度', base: true });
 name(445, b + 26, 'card / bars { limit, over }');
 const k2 = z.card(600, b - 190, 250, 190, '主役', { main: true });
