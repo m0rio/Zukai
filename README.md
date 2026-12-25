@@ -200,6 +200,14 @@ CDN の読み込みは、このリポジトリと `node_modules` のファイル
 - 動く見本の GIF（`docs/readme-play.gif`）は、`sh scripts/gif.sh examples/swimlane-play.html docs/readme-play.gif 16` で作り直す。Python と Pillow が要る。
 - jsDelivr は `@main` の中身を最大12時間キャッシュする。push した変更が、CDN から読み込む側にすぐ反映されないときがある。
 
+### 情景図の出来を測る
+
+部品や決まりを直したら、情景図ベンチで前と比べる。Claude にその場で情景図を描かせ、狙いを知らない読み手に、文字を消した絵だけを見せて、狙いの1文が伝わるかを点にする。
+
+![情景図ベンチの流れ](docs/readme-bench.png)
+
+回し方と点の読み方は [`bench/README.md`](bench/README.md)。
+
 ## 謝辞
 
 - 加藤雄士「体系図を活用した教授法に関する一考察」（知識の構造化＝知識化＋関連付け）

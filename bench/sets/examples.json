@@ -1,0 +1,14 @@
+[
+  {
+    "id": "scene",
+    "html": "examples/scene.html",
+    "sentence": "人が見るのは、止まった振込だけ",
+    "must": ["ほとんどの物は、人の手を通らずに先へ進む", "止まった（外れた）一部だけを、人が確かめる"]
+  },
+  {
+    "id": "before-after",
+    "html": "examples/before-after.html",
+    "sentence": "24時間化で、夜も、振込が止まらず金庫へ届くようになった",
+    "must": ["前は、夜に止められて物がたまっていた", "後は、夜も通って先へ届く"]
+  }
+]

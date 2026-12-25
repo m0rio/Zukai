@@ -1,3 +1,5 @@
 node_modules/
 *.tmp.png
 .DS_Store
+# 情景図ベンチの回（図と読み手の答え）。点の記録は bench/history.jsonl
+bench/runs/
