@@ -2,6 +2,14 @@
 
 図解を主、文章を従にして答えるための Claude 用スキルと、手書き風の図を描く部品集。絵柄は、ホワイトボードに4色ボールペンで手書きした絵。
 
+[目的](#目的) ・ [何が描けるか](#何が描けるか) ・ [図になるまでの仕組み](#図になるまでの仕組み) ・ [質を上げる工夫](#質を上げる工夫) ・ [使い方](#使い方) ・ [開発](#開発)
+
+## 目的
+
+文字だらけの説明は、読んでも構造がつかみにくい。同じ中身を手書き風の図に替えて、読み手が短い時間で分かり、自分の言葉で説明できるようにする。
+
+![文字だらけの説明を、手書きの図で分かるようにする](docs/readme-purpose.png)
+
 ## 何が描けるか
 
 読み手の問いを1つ決めると、図の形（型）が決まる。
@@ -49,7 +57,13 @@ Claude は、問いを1つ決め、型を選び、部品で描き、確かめる
 
 ## 使い方
 
-### Claude のスキルとして
+使い方は2つ。Claude に頼んで描かせるか、部品で自分で描く。
+
+![2つの使い方](docs/readme-usage.png)
+
+### Claude に頼む
+
+スキルの置き場に、このリポジトリを置く。
 
 ```sh
 git clone https://github.com/m0rio/Zukai ~/.claude/skills/zukai
@@ -57,7 +71,9 @@ git clone https://github.com/m0rio/Zukai ~/.claude/skills/zukai
 
 説明・比較・設計の整理を頼むと、Claude が [`SKILL.md`](SKILL.md) に従って図で答える。
 
-### 部品として
+### 部品で自分で描く
+
+HTML に読み込み、骨組みの上に中身に合う形を置く。
 
 ```html
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Yusei+Magic&display=swap">
@@ -81,7 +97,7 @@ s.msg(1, 2, 320, '出金・入金', { main: true });
 
 ### PNG に書き出す
 
-Node.js と Chrome が要る。書き出すたびに検査し、不具合があれば失敗で終わる。
+HTML に描いた図は、PNG に書き出せる。Node.js と Chrome が要る。書き出すたびに検査し、不具合があれば失敗で終わる。
 
 ```sh
 npm install
