@@ -95,12 +95,12 @@ z.film();                                                        // 最後に呼
 
 ```sh
 node scripts/video.mjs --speakers                                        # 声の一覧（番号と名前）
-node scripts/video.mjs --check <場面.html> --voice=voicevox --speaker=3   # 動画を作らず、読みと時間割を見る
+node scripts/video.mjs --check <場面.html> --voice=voicevox --speaker=20  # 動画を作らず、読みと時間割を見る
 ```
 
 - **読みを確かめる。** `--check` の結果の `kana` が、VOICEVOX の読み。読み間違い（英字・数字・固有名詞・同じ字で読みが分かれる語）を見つけたら、`say(文, { read: 'ひらがなで書いた文' })` で直す。Claude は音を聞けないので、読みは `kana` で確かめる。
-- **声は、本人が決めた番号を使う。** 決まっていなければ、既定の声（`--speaker=3`）で作り、一覧から替えられることを伝える。1本の動画の中で、声を替えない。
-- **クレジットを伝える。** 結果の `credit`（「VOICEVOX:ずんだもん」など）を、動画と一緒に伝える。声ごとに利用規約が違うので、公開する前に確かめてもらう。
+- **声は、本人が決めた番号を使う。** 決まっていなければ、既定の声（20番。もち子さんのノーマル）で作り、一覧から替えられることを伝える。1本の動画の中で、声を替えない。
+- **クレジットと利用規約を伝える。** 結果の `credit`（「VOICEVOX:もち子(cv 明日葉よもぎ)」など。書き方は声ごとに違う）と、記録の `policy`（声の持ち主の利用規約の文）を、動画と一緒に伝える。使える範囲（商用・企業での利用・作品の種類）は声ごとに違うので、公開する前に本人に確かめてもらう。
 - **立ち絵は出さない。** 図が主。Zukai は人の顔を描かない（`SKILL.md` 6章）。
 - VOICEVOX が動いていないときは、止まらずに仮の声で作り、そう伝える。
 - 互換のエンジン（AivisSpeech など）は、`--voice-url=<場所>` で使える。
@@ -110,14 +110,14 @@ node scripts/video.mjs --check <場面.html> --voice=voicevox --speaker=3   # �
 ```sh
 npm install                                   # 初回だけ
 npm install --no-save ffmpeg-static           # ffmpeg が無いとき（`brew install ffmpeg` でもよい）
-node scripts/video.mjs <出力.mp4> <場面1.html> [<場面2.html> …] --speaker=3
+node scripts/video.mjs <出力.mp4> <場面1.html> [<場面2.html> …] --speaker=20
 ```
 
 | 書き出すもの | 中身 |
 |---|---|
 | `<出力>.mp4` | 動画。1920×1080・30コマ／秒（`--size` `--fps` で変える） |
 | `<出力>.srt` | 字幕。動画には焼き込まない |
-| `<出力>.json` | 記録。文ごとの始まり `at`・声の長さ `length`・描く時間 `draw`・読み `kana`、使った声と `credit` |
+| `<出力>.json` | 記録。文ごとの始まり `at`・声の長さ `length`・描く時間 `draw`・読み `kana`、使った声の番号 `speaker`・クレジット `credit`・利用規約の文 `policy` |
 
 - 場面は、渡した順につなぐ。場面の間は、切り替えるだけにする。
 - 声の速さは `--speed`（1 が標準）。

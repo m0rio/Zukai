@@ -26,7 +26,7 @@ const opt = (k, d) => { const a = args.find(a => a.startsWith(`--${k}=`)); retur
 const flag = k => args.includes(`--${k}`);
 const files = args.filter(a => !a.startsWith('--'));
 const voiceUrl = opt('voice-url', 'http://127.0.0.1:50021').replace(/\/$/, '');
-const speaker = +opt('speaker', 3), speed = +opt('speed', 1), fps = +opt('fps', 30);
+const speaker = +opt('speaker', 20), speed = +opt('speed', 1), fps = +opt('fps', 30);
 const [W, H] = opt('size', '1920x1080').split('x').map(Number);
 const RATE = 24000;   // 声の標本化周波数（VOICEVOX の既定に合わせる）
 const die = (m, c = 2) => { console.error(m); process.exit(c); };
@@ -38,7 +38,7 @@ const vv = async (p, init) => {
   return r;
 };
 const vvAlive = async () => { try { await vv('/version', { signal: AbortSignal.timeout(1500) }); return true; } catch { return false; } };
-const vvSpeakers = async () => (await (await vv('/speakers')).json()).flatMap(s => s.styles.map(st => ({ id: st.id, name: s.name, style: st.name })));
+const vvSpeakers = async () => (await (await vv('/speakers')).json()).flatMap(s => s.styles.map(st => ({ id: st.id, name: s.name, style: st.name, uuid: s.speaker_uuid })));
 // wav を読む（16bit・1ch の PCM だけ）。→ Int16Array
 const readWav = buf => {
   let p = 12, fmt = null, data = null;
@@ -76,7 +76,7 @@ if (flag('speakers')) {
 
 const checkOnly = flag('check');
 const out = checkOnly ? null : files.shift();
-if (!files.length || (!checkOnly && !/\.mp4$/.test(out))) die('usage: node scripts/video.mjs <出力.mp4> <場面.html> […] [--voice=auto|voicevox|say|none] [--speaker=3]');
+if (!files.length || (!checkOnly && !/\.mp4$/.test(out))) die('usage: node scripts/video.mjs <出力.mp4> <場面.html> […] [--voice=auto|voicevox|say|none] [--speaker=20]');
 
 let voice = opt('voice', checkOnly ? 'none' : 'auto');
 if (!['auto', 'voicevox', 'say', 'none'].includes(voice)) die('--voice は auto / voicevox / say / none');
@@ -99,8 +99,14 @@ if (!checkOnly && !ffmpeg) die('ffmpeg が見つからない。`npm install --no
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'zukai-video-'));
 const browser = await launch();
 const scenes = [];
-let credit = null;
-if (voice === 'voicevox') { const s = (await vvSpeakers()).find(s => s.id === speaker); credit = s ? `VOICEVOX:${s.name}` : 'VOICEVOX'; }
+// クレジットの書き方は、声ごとに違う（「VOICEVOX:もち子(cv 明日葉よもぎ)」など）。声の持ち主の利用規約の文から取り、文も記録に残す
+let credit = null, policy = null;
+if (voice === 'voicevox') {
+  const s = (await vvSpeakers()).find(s => s.id === speaker);
+  if (!s) die(`声の番号 ${speaker} が無い。--speakers で一覧を見る`);
+  policy = (await (await vv(`/speaker_info?resource_format=url&speaker_uuid=${s.uuid}`)).json()).policy || null;
+  credit = policy?.match(/VOICEVOX[:：][^」\n]+/)?.[0] || `VOICEVOX:${s.name}`;
+}
 for (const [n, src] of files.entries()) {
   const { page, errors, hand } = await open(browser, src, { width: W, height: H, scale: 1 });
   // 図を画面いっぱいに、縦横の比を保って置く。余った所は白
@@ -119,7 +125,7 @@ for (const [n, src] of files.entries()) {
 // ── 記録と字幕 ──
 const r2 = v => Math.round(v * 100) / 100;
 let offset = 0;
-const report = { voice, credit, fps, size: [W, H], scenes: [] };
+const report = { voice, speaker: voice === 'voicevox' ? speaker : null, credit, policy, fps, size: [W, H], scenes: [] };
 const cues = [];
 for (const s of scenes) {
   s.offset = offset;
@@ -138,6 +144,7 @@ if (checkOnly) { console.log(JSON.stringify(report, null, 1)); await browser.clo
 
 const stamp = t => { const ms = Math.round(t * 1000), p = (v, n = 2) => String(v).padStart(n, '0'); return `${p(Math.floor(ms / 3600000))}:${p(Math.floor(ms / 60000) % 60)}:${p(Math.floor(ms / 1000) % 60)},${p(ms % 1000, 3)}`; };
 const base = out.replace(/\.mp4$/, '');
+fs.mkdirSync(path.dirname(path.resolve(out)), { recursive: true });
 fs.writeFileSync(base + '.srt', cues.map(([a, b, t], i) => `${i + 1}\n${stamp(a)} --> ${stamp(b)}\n${t}\n`).join('\n'));
 fs.writeFileSync(base + '.json', JSON.stringify(report, null, 1) + '\n');
 
@@ -183,4 +190,4 @@ fs.rmSync(tmp, { recursive: true, force: true });
 if (code !== 0) die('ffmpeg が失敗した：' + ffErr, 1);
 console.log(JSON.stringify({ out, srt: base + '.srt', record: base + '.json', seconds: r2(total), frames, shots, voice, credit }));
 if (voice === 'say') console.error('声は macOS の読み上げ（仮の声）。VOICEVOX を起動してから作り直すと、VOICEVOX の声になる');
-if (credit) console.error(`クレジット表記が要る：${credit}（声ごとの利用規約を確かめる）`);
+if (credit) console.error(`クレジット表記が要る：${credit}\n声の利用規約（記録の policy にも入っている）：\n${policy || '読めなかった。声の持ち主の規約を確かめる'}`);

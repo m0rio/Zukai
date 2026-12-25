@@ -195,11 +195,11 @@ CDN の読み込みは、このリポジトリと `node_modules` のファイル
 ```sh
 npm install --no-save ffmpeg-static                                    # ffmpeg が無いとき（brew install ffmpeg でもよい）
 node scripts/video.mjs --speakers                                      # 声の一覧（VOICEVOX を起動しておく）
-node scripts/video.mjs out.mp4 examples/swimlane-film.html --speaker=3
+node scripts/video.mjs out.mp4 examples/swimlane-film.html --speaker=20
 node scripts/video.mjs --check examples/swimlane-film.html             # 動画を作らず、読む文と時間割だけを見る
 ```
 
-mp4 と一緒に、字幕（`.srt`）と記録（`.json`。文ごとの時刻と読み）を書き出す。VOICEVOX が動いていなければ、macOS の読み上げを仮の声にする（`--voice=none` で声なし）。VOICEVOX の声を使った動画には、声ごとのクレジット表記（「VOICEVOX:ずんだもん」など）が要る。
+mp4 と一緒に、字幕（`.srt`）と記録（`.json`。文ごとの時刻と読み）を書き出す。VOICEVOX が動いていなければ、macOS の読み上げを仮の声にする（`--voice=none` で声なし）。声の指定が無ければ、20番（もち子さん）で読む。VOICEVOX の声を使った動画には、声ごとのクレジット表記（「VOICEVOX:もち子(cv 明日葉よもぎ)」など）が要り、使える範囲も声ごとに違う。表記と利用規約の文は、結果と記録に出る。
 
 ## 開発
 
