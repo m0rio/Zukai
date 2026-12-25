@@ -29,6 +29,8 @@
     wood: '#b9824f',     // 木（机）
     stone: '#e3dccd',    // 石（銀行）
     kraft: '#f6e8c3',    // 封筒
+    brick: '#c9856a',    // れんが・屋根
+    leaf: '#8cc97a',     // 草木
   };
   // 前の絵柄の名前でも引けるようにする
   Object.assign(THEME, { navy: THEME.ink, onNavy: THEME.onInk, sky: THEME.blue, navySoft: THEME.glass, marker: THEME.light });
@@ -141,11 +143,20 @@
     const elbow = shaft(PL, 12);
     const ground = (x1, x2, y, o) => L(x1, y, x2, y, Object.assign({ stroke: C.grey, strokeWidth: 2 }, o));
 
+    // 描かずに、部品が返す位置だけを得る（持ち物を、人より先に描くとき）。fn の中で描いた物は消し、線のゆらぎの番号も戻す
+    const peek = fn => {
+      const n = svg.childNodes.length, sd = seed, bn = beat && beat.nodes.length, r = fn();
+      while (svg.childNodes.length > n) svg.removeChild(svg.lastChild);
+      seed = sd; if (beat) beat.nodes.length = bn;
+      return r;
+    };
     // 細部の線と、塗った点（人・小道具・アイコンで使う）
     const fine = o => Object.assign({ strokeWidth: 2, roughness: 0.7 }, o);
     const blob = (x, y, d, col) => O(x, y, d, solid(col || C.ink, { stroke: col || C.ink, strokeWidth: 1, roughness: 0.4 }));
 
     // ── 人とエージェント ──
+    // 汗のしずく（困っている）。x, y: 上の先、k: 倍率
+    const drop = (x, y, k) => P(`M ${x} ${y} q ${5 * k} ${9 * k} 0 ${14 * k} q ${-5 * k} ${-5 * k} 0 ${-14 * k} Z`, solid(C.water, { strokeWidth: 1.2, roughness: 0.6 }));
     // 人（胸像・顔なし）。頭と肩を離して描く。x: 中心、b: 足元の線、{ s: 倍率, side: 脇役, sweat: 汗, paper: 紙を持つ }
     const person = (x, b, o) => {
       o = o || {}; const s = o.s || 1, X = d => x + d * s, Y = d => b - d * s, col = o.side ? C.grey : C.ink;
@@ -153,62 +164,88 @@
       const d = `M ${X(-36)} ${b} C ${X(-36)} ${Y(30)}, ${X(-30)} ${Y(50)}, ${X(-12)} ${Y(56)} Q ${x} ${Y(47)} ${X(12)} ${Y(56)} C ${X(30)} ${Y(50)}, ${X(36)} ${Y(30)}, ${X(36)} ${b} Z`;
       PH(d, hach(col, o.side ? 5 : 4, { hachureAngle: -50, stroke: col }), C.surface);
       E(x, Y(86), 44 * s, 48 * s, solid(C.raised, { stroke: col }));
-      if (o.sweat) {
-        const drop = (dx, dy, k) => P(`M ${dx} ${dy} q ${5 * k} ${9 * k} 0 ${14 * k} q ${-5 * k} ${-5 * k} 0 ${-14 * k} Z`,
-          solid(C.water, { strokeWidth: 1.2, roughness: 0.6 }));
-        drop(X(33), Y(112), s); drop(X(42), Y(96), s * 0.85);
-      }
+      if (o.sweat) { drop(X(33), Y(112), s); drop(X(42), Y(96), s * 0.85); }
       if (o.paper) {
         RH(X(-48), Y(58), 22 * s, 28 * s, solid(C.raised, { strokeWidth: 2 }));
         for (const dy of [49, 42]) L(X(-43), Y(dy), X(-31), Y(dy), { stroke: C.grey, strokeWidth: 1.5, roughness: 0.5 });
       }
     };
     // 動く人（全身・顔なし）。動作を文字でなくポーズで見せる。x: 中心、b: 足元、
-    // { s: 倍率, side: 脇役, dir: 向き（1 右 / -1 左）, pose: 'stand' 立つ / 'walk' 歩く / 'run' 走る / 'give' 渡す / 'carry' 運ぶ / 'push' 押す / 'point' 指す / 'wait' 待つ / 'lost' 迷う }
-    // → { hand: 前の手の先, hold: 持ち物の底の中心（crate などの x, b に渡す）, over: 頭の上（mark を置く） }
+    // { s: 倍率, side: 脇役, dir: 向き（1 右 / -1 左）, sweat: 汗（困っている）, seat: false でいすを描かない（sit）,
+    //   pose: 'stand' 立つ / 'walk' 歩く / 'run' 走る / 'give' 渡す / 'carry' 運ぶ / 'push' 押す / 'pull' 引く / 'lift' 持ち上げる / 'point' 指す / 'read' 手元の物を見る（スマホ・書類） /
+    //         'look' のぞきこむ / 'talk' 説明する / 'stop' 手で止める / 'wave' 手を振る / 'sit' 座る / 'wait' 待つ / 'lost' 迷う /
+    //         'shrug' 分からない / 'cheer' 喜ぶ / 'slump' 落ち込む / 'bow' 頭を下げる }
+    // → { hand: 前の手の先, hold: 持ち物の底の中心（crate などの x, b に渡す。push は押す物の左下）, over: 頭の上（mark を置く）, head: 頭の中心 }
+    // 姿勢は、胴の傾き（lean。度。前が正）・腰の位置（hip）・頭のずれ（head）・脚（腰からの通過点）・腕（肩からのずれ：ひじ、手）で決める
+    const POSES = {
+      stand: { legs: [[[-8, 2], [-1, 2]], [[8, 2], [15, 2]]], arms: [[[-6, -17], [-4, -33]], [[6, -17], [4, -33]]] },
+      walk: { lean: 5, legs: [[[-9, 26], [-21, 7], [-14, 2]], [[12, 25], [17, 2], [25, 2]]], arms: [[[-10, -15], [-17, -28]], [[9, -15], [19, -25]]] },
+      run: { lean: 17, hip: [0, 49], legs: [[[-13, 31], [-33, 22], [-40, 15]], [[21, 41], [20, 17], [29, 14]]], arms: [[[-15, -7], [-24, -21]], [[13, -11], [27, 0]]] },
+      give: { lean: 5, legs: [[[-9, 2], [-2, 2]], [[9, 2], [16, 2]]], arms: [[[-6, -17], [-5, -33]], [[15, -10], [31, -8]]], hold: [16, -2] },
+      carry: { lean: -4, legs: [[[-9, 26], [-20, 7], [-13, 2]], [[12, 25], [16, 2], [24, 2]]], arms: [[[20, -18], [46, -22]], [[11, -19], [28, -22]]], hold: [20, -1] },
+      push: { lean: 23, hip: [-8, 45], legs: [[[-17, 27], [-36, 6], [-29, 2]], [[11, 26], [4, 2], [12, 2]]], arms: [[[21, -4], [43, 0]], [[14, -7], [31, -3]]], floor: 1 },
+      pull: { lean: -20, hip: [6, 43], legs: [[[-2, 22], [-10, 2], [-3, 2]], [[18, 26], [30, 2], [38, 3]]], arms: [[[18, -8], [44, -10]], [[13, -9], [31, -10]]], hold: [10, 0] },
+      lift: { legs: [[[-11, 2], [-4, 2]], [[11, 2], [18, 2]]], arms: [[[-9, 17], [-7, 44]], [[9, 17], [7, 44]]], hold: [-20, 3] },
+      point: { lean: -3, legs: [[[-8, 2], [-1, 2]], [[8, 2], [15, 2]]], arms: [[[-6, -17], [-5, -33]], [[15, 11], [33, 29]]] },
+      read: { lean: 4, legs: [[[-8, 2], [-1, 2]], [[8, 2], [15, 2]]], arms: [[[-6, -17], [-4, -33]], [[9, -16], [22, -3]]], head: [3, -2], hold: [7, 1] },
+      look: { lean: 26, hip: [-4, 45], legs: [[[-9, 24], [-12, 2], [-5, 2]], [[10, 25], [6, 2], [14, 2]]], arms: [[[-2, -18], [4, -30]], [[12, -11], [28, -15]]], head: [3, -2] },
+      talk: { lean: 2, legs: [[[-8, 2], [-1, 2]], [[8, 2], [15, 2]]], arms: [[[-8, -16], [-10, -31]], [[11, -13], [28, -3]]] },
+      stop: { lean: -5, legs: [[[-10, 2], [-3, 2]], [[10, 2], [17, 2]]], arms: [[[-6, -17], [-5, -33]], [[18, 0], [36, 3]]], palm: 1 },
+      wave: { legs: [[[-8, 2], [-1, 2]], [[8, 2], [15, 2]]], arms: [[[-6, -17], [-4, -33]], [[13, 10], [22, 30]]], wave: 1 },
+      sit: { lean: 3, hip: [-8, 31], legs: [[[14, 33], [15, 2], [23, 2]], [[18, 30], [20, 2], [28, 2]]], arms: [[[6, -18], [22, -20]], [[9, -17], [27, -17]]], seat: 1 },
+      wait: { legs: [[[-9, 2], [-2, 2]], [[11, 24], [14, 2], [22, 2]]], arms: [[[-17, -15], [-2, -31]], [[17, -15], [2, -31]]] },
+      lost: { lean: -3, legs: [[[-8, 2], [-1, 2]], [[8, 2], [15, 2]]], arms: [[[-6, -17], [-5, -33]], [[19, 5], [5, 25]]], head: [-2, 0] },
+      shrug: { legs: [[[-8, 2], [-1, 2]], [[8, 2], [15, 2]]], arms: [[[-9, -14], [-24, -5]], [[9, -14], [24, -5]]] },
+      cheer: { lean: -4, hip: [0, 50], legs: [[[-11, 28], [-13, 8], [-6, 5]], [[11, 28], [13, 8], [20, 5]]], arms: [[[-12, 13], [-22, 33]], [[12, 13], [22, 33]]], hop: 1 },
+      slump: { lean: 13, hip: [-3, 44], legs: [[[-5, 23], [-9, 2], [-2, 2]], [[9, 24], [5, 2], [13, 2]]], arms: [[[1, -17], [3, -32]], [[3, -17], [6, -32]]], head: [5, -4] },
+      bow: { lean: 52, hip: [-5, 46], legs: [[[-10, 2], [-3, 2]], [[2, 2], [9, 2]]], arms: [[[1, -17], [3, -31]], [[2, -17], [5, -31]]], head: [2, -3] },
+    };
     const figure = (x, b, o) => {
-      o = o || {}; const s = o.s || 1, d = o.dir === -1 ? -1 : 1, pose = o.pose || 'stand', col = o.side ? C.grey : C.ink;
+      o = o || {}; const s = o.s || 1, d = o.dir === -1 ? -1 : 1, col = o.side ? C.grey : C.ink;
+      const q = POSES[o.pose] || POSES.stand, t = ((q.lean || 0) * Math.PI) / 180, [hx, hy] = q.hip || [0, 46];
       const ln = { stroke: col, strokeWidth: 4.5 * lw(s), roughness: 0.7 };
       const pt = (dx, dy) => [x + d * dx * s, b - dy * s];
-      const limb = (...ps) => cap(PL(ps.map(p => pt(p[0], p[1])), ln));
-      const walk = pose === 'walk' || pose === 'carry' || pose === 'push', run = pose === 'run';
-      // 脚。先に足を付ける（つま先は進む向き）
-      if (run) { limb([-5, 46], [-20, 30], [-34, 11], [-42, 6]); limb([5, 46], [24, 30], [22, 2], [31, 2]); }
-      else if (walk) { limb([-5, 46], [-17, 2], [-9, 2]); limb([5, 46], [16, 2], [24, 2]); }
-      else { limb([-6, 46], [-9, 2], [-2, 2]); limb([6, 46], [9, 2], [16, 2]); }
-      // 腕（後ろの腕 → 胴 → 前の腕の順に描き、前の腕を胴の手前に出す）
-      const arms = {
-        stand: [[[-13, 80], [-19, 62], [-17, 46]], [[13, 80], [19, 62], [17, 46]]],
-        walk: [[[-13, 80], [-24, 64], [-20, 50]], [[13, 80], [22, 66], [28, 54]]],
-        run: [[[-13, 80], [-30, 74], [-36, 58]], [[13, 80], [30, 68], [40, 82]]],
-        give: [[[-13, 80], [-19, 62], [-17, 46]], [[13, 80], [28, 70], [46, 72]]],
-        carry: [[[-13, 80], [6, 62], [30, 58]], [[13, 80], [24, 62], [40, 58]]],
-        push: [[[-13, 80], [14, 76], [40, 78]], [[13, 80], [28, 70], [42, 70]]],
-        point: [[[-13, 80], [-19, 62], [-17, 46]], [[13, 80], [28, 92], [46, 110]]],
-        wait: [[[-13, 80], [-30, 64], [-13, 50]], [[13, 80], [30, 64], [13, 50]]],
-        lost: [[[-13, 80], [-19, 62], [-17, 46]], [[13, 80], [32, 86], [17, 108]]],
-      }[pose] || [];
-      if (arms[0]) limb(...arms[0]);
-      // 胴。肩を丸め、腰を少し絞る
-      const X = v => x + v * s, Y = v => b - v * s;
-      const body = `M ${X(-15)} ${Y(83)} Q ${x} ${Y(88)} ${X(15)} ${Y(83)} L ${X(12)} ${Y(46)} Q ${x} ${Y(42)} ${X(-12)} ${Y(46)} Z`;
-      PH(body, hach(col, o.side ? 5 : 4, { hachureAngle: -50, stroke: col }), C.surface);
-      if (arms[1]) limb(...arms[1]);
-      O(x, Y(105), 30 * s, solid(C.raised, { stroke: col }));
-      const last = arms[1] ? arms[1][2] : [17, 46];
-      return { hand: pt(last[0], last[1]), hold: pt(pose === 'carry' ? 48 : last[0] + 16, pose === 'carry' ? 56 : last[1] - 2), over: [x, b - 146 * s] };
+      // 胴の中の位置（u: 横、v: 腰からの高さ）を、傾けて置く
+      const tor = (u, v) => [hx + u * Math.cos(t) + v * Math.sin(t), hy - u * Math.sin(t) + v * Math.cos(t)];
+      const limb = ps => cap(PL(ps.map(p => pt(p[0], p[1])), ln));
+      const arm = (i, m) => { const sh = tor(m * 13, 33), ps = [sh].concat(q.arms[i].map(a => [sh[0] + a[0], sh[1] + a[1]])); limb(ps); return ps[2]; };
+      // いす（sit）。座面と背と脚。人より先に描く
+      if (q.seat && o.seat !== false) {
+        const st = { stroke: C.grey, strokeWidth: 3 * lw(s), roughness: 0.6 }, c = (a, e) => cap(L(...pt(a[0], a[1]), ...pt(e[0], e[1]), st));
+        c([hx - 12, hy - 8], [hx - 14, hy + 30]); c([hx - 13, hy - 8], [hx + 14, hy - 8]); c([hx - 11, hy - 8], [hx - 12, 0]); c([hx + 12, hy - 8], [hx + 13, 0]);
+      }
+      // 脚 → 後ろの腕 → 胴 → 前の腕 → 頭の順に描き、前の腕を胴の手前に出す
+      q.legs.forEach((leg, i) => limb([tor(i ? 5 : -5, 1)].concat(leg)));
+      arm(0, -1);
+      const B = (u, v) => pt(...tor(u, v)).join(' ');
+      PH(`M ${B(-15, 34)} Q ${B(0, 39)} ${B(15, 34)} L ${B(12, 0)} Q ${B(0, -4)} ${B(-12, 0)} Z`, hach(col, o.side ? 5 : 4, { hachureAngle: -50, stroke: col }), C.surface);
+      const hand = arm(1, 1), hd = tor(0, 57), head = pt(hd[0] + (q.head ? q.head[0] : 0), hd[1] + (q.head ? q.head[1] : 0));
+      O(head[0], head[1], 31 * s, solid(C.raised, { stroke: col }));
+      // 手のひら（stop）・開いた手（talk・shrug）・振る手の線（wave）・はねる線（cheer）
+      const tick = (a, e, w) => cap(L(...pt(a[0], a[1]), ...pt(e[0], e[1]), { stroke: col, strokeWidth: (w || 2.5) * lw(s), roughness: 0.5 }));
+      if (q.palm) tick([hand[0] + 1, hand[1] - 9], [hand[0] + 1, hand[1] + 10], 4.5);
+      if (q.wave) for (const k of [1, 2]) cap(P(`M ${pt(hand[0] - 9 - k * 5, hand[1] + 3 + k * 4).join(' ')} Q ${pt(hand[0], hand[1] + 10 + k * 7).join(' ')} ${pt(hand[0] + 9 + k * 5, hand[1] + 3 + k * 4).join(' ')}`, { stroke: col, strokeWidth: 2 * lw(s), roughness: 0.5 }));
+      if (q.hop) for (const m of [-1, 1]) tick([m * 26, 1], [m * 15, 1], 2.5);
+      if (o.sweat) { drop(head[0] - d * 24 * s, head[1] - 22 * s, s * 0.8); drop(head[0] - d * 31 * s, head[1] - 7 * s, s * 0.68); }   // 汗は、頭の後ろに出す
+      // 持ち物の底。押す物（push）は地面に置くので、足元の高さで返す
+      const hold = q.hold || [16, -2];
+      return { hand: pt(hand[0], hand[1]), hold: q.floor ? pt(hand[0] + 2, 0) : pt(hand[0] + hold[0], hand[1] + hold[1]), over: [head[0], head[1] - 41 * s], head };
     };
-    // エージェント（ロボット。目は点だけ）。x: 中心、b: 足元、{ s: 倍率, off: 止まっている（灰色になり、目を閉じ、腕を下ろす） }
+    // エージェント（ロボット。目は点だけ）。x: 中心、b: 足元、{ s: 倍率, off: 止まっている（灰色になり、目を閉じ、腕を下ろす）, dir: 向き（1 右 / -1 左）, pose: 'give' 前の腕を差し出す / 'point' 前の腕を上げる（書く・指す） }
+    // → { hand: 前の手, hold: 持ち物の底の中心, over: 頭の上 }
     const robot = (x, b, o) => {
-      o = o || {}; const s = o.s || 1, X = d => x + d * s, Y = d => b - d * s, col = o.off ? C.grey : C.ink, k = lw(s);
+      o = o || {}; const s = o.s || 1, d = o.dir === -1 ? -1 : 1, X = v => x + v * s, Y = v => b - v * s, col = o.off ? C.grey : C.ink, k = lw(s);
       const ln = w => ({ stroke: col, strokeWidth: w * k, roughness: 0.6 });
       // 脚と足
       for (const dx of [-8, 8]) { cap(L(X(dx), Y(14), X(dx), Y(3), ln(3))); cap(L(X(dx - 5), Y(2), X(dx + 5), Y(2), ln(4))); }
-      // 腕。動いているときは開き、止まっているときは下ろす
+      // 腕。動いているときは開き、止まっているときは下ろす。give は、前の腕をまっすぐ差し出す
+      let hand = [X(d * 27), Y(26)];
       for (const m of [-1, 1]) {
-        const hx = X(m * (o.off ? 22 : 27)), hy = Y(o.off ? 20 : 26);
-        cap(PL([[X(m * 17), Y(40)], [X(m * 23), Y(36)], [hx, hy]], ln(3)));
+        const act = m === d && !o.off && o.pose, give = act === 'give', up = act === 'point';
+        const hx = X(m * (o.off ? 22 : give ? 36 : up ? 34 : 27)), hy = Y(o.off ? 20 : give ? 38 : up ? 56 : 26);
+        cap(PL([[X(m * 17), Y(40)], [X(m * (give || up ? 26 : 23)), Y(give ? 39 : up ? 44 : 36)], [hx, hy]], ln(3)));
         O(hx, hy, 7 * s, solid(C.raised, { stroke: col, strokeWidth: 1.5, roughness: 0.5 }));
+        if (m === d) hand = [hx, hy];
       }
       // 胴と、胸の窓
       RR(X(-17), Y(48), 34 * s, 34 * s, 5 * s, hach(col, 5, { hachureAngle: 60, stroke: col }));
@@ -224,14 +261,16 @@
         if (o.off) L(X(dx - 3), Y(64), X(dx + 3), Y(64), { stroke: col, strokeWidth: 2, roughness: 0.4 });
         else blob(X(dx), Y(64), 5.5 * s);
       }
+      return { hand, hold: [hand[0] + d * 15 * s, hand[1] + 2 * s], over: [x, Y(112)] };
     };
 
     // ── 小道具 ──
-    // 流れてくる箱（段ボール。ふたの合わせ目とテープ）。x: 中心、b: 底
+    // 流れてくる箱（段ボール。ふたの合わせ目とテープ）。x: 中心、b: 底、{ s: 倍率, fill: 色 }
     const crate = (x, b, o) => {
-      const n = RH(x - 13, b - 23, 26, 23, Object.assign(solid(C.cardboard, { strokeWidth: 2 }), o));
-      L(x - 12, b - 16, x + 12, b - 16, { strokeWidth: 1.2, roughness: 0.5 });
-      R(x - 3.5, b - 22, 7, 10, solid(C.kraft, { strokeWidth: 1, roughness: 0.4 }));
+      const { s = 1, ...st } = o || {};
+      const n = RH(x - 13 * s, b - 23 * s, 26 * s, 23 * s, Object.assign(solid(C.cardboard, { strokeWidth: 2 }), st));
+      L(x - 12 * s, b - 16 * s, x + 12 * s, b - 16 * s, { strokeWidth: 1.2, roughness: 0.5 });
+      R(x - 3.5 * s, b - 22 * s, 7 * s, 10 * s, solid(C.kraft, { strokeWidth: 1, roughness: 0.4 }));
       return n;
     };
     // ベルトコンベア。帯の中にローラーが並ぶ。y: ベルトの上面（物はここに立たせる）
@@ -250,19 +289,21 @@
         L(x + 20, y + 10, x + 39, y + 10, { stroke: C.grey, strokeWidth: 2, roughness: 0.6 });
       }
     };
-    // 書類の山。x: 左、b: 底、n: 枚数、{ w, h, label, labelAt: [段] }
+    // 書類の山。x: 左、b: 底、n: 枚数、{ w, h: 1枚の厚さ（既定 11）, label, labelAt: [名前を書く段] }
     const stack = (x, b, n, o) => {
-      o = o || {}; const w = o.w || 104, h = o.h || 19;
-      for (let i = 0; i < n; i++) {
-        const dx = (i % 2 ? 8 : 0) + ((i * 7) % 5) - 2, y = b - (i + 1) * h;
-        RH(x + dx, y, w, h, solid(C.raised, { strokeWidth: 2 }));
-        if (o.labelAt && o.labelAt.includes(i)) T(x + dx + 22, y + h / 2 + 1, o.label, { size: 15, fill: C.grey });
-        else L(x + dx + 10, y + h / 2, x + dx + w * (i % 3 ? 0.42 : 0.6), y + h / 2, { stroke: C.line, strokeWidth: 2, roughness: 0.6 });
+      o = o || {}; const w = o.w || 104;
+      for (let i = 0, y = b; i < n; i++) {
+        // 紙は薄く描く（厚いと、本や板に見える）。名前を書く段だけ、字が入る厚さにする
+        const named = o.labelAt && o.labelAt.includes(i), h = named ? Math.max(19, o.h || 0) : o.h || 11, dx = (i % 2 ? 8 : 0) + ((i * 7) % 5) - 2;
+        y -= h;
+        RH(x + dx, y, w, h, solid(C.raised, { strokeWidth: h < 15 ? 1.5 : 2 }));
+        if (named) T(x + dx + 22, y + h / 2 + 1, o.label, { size: 15, fill: C.grey });
+        else L(x + dx + 10, y + h / 2, x + dx + w * (i % 3 ? 0.42 : 0.6), y + h / 2, { stroke: C.line, strokeWidth: h < 15 ? 1.5 : 2, roughness: 0.6 });
       }
     };
-    // 机。天板と、木の脚。y: 天板
-    const desk = (x1, x2, y) => {
-      for (const lx of [x1 + 14, x2 - 22]) RH(lx, y + 9, 8, 49, solid(C.wood, { strokeWidth: 2 }));
+    // 机。天板と、木の脚。y: 天板、{ h: 脚の長さ（既定 49。天板の下から床まで） }
+    const desk = (x1, x2, y, o) => {
+      for (const lx of [x1 + 14, x2 - 22]) RH(lx, y + 9, 8, (o && o.h) || 49, solid(C.wood, { strokeWidth: 2 }));
       RH(x1, y, x2 - x1, 10, solid(C.wood, { strokeWidth: 2 }));
     };
     // モニタ。b: 置く面
@@ -298,10 +339,10 @@
       RH(ax, ay, bw, bh, fine(solid(C.ink)));
       for (const k of [0.16, 0.6]) RH(rx, y + h * k, bw, bh, fine(solid(C.raised)));
     };
-    // 書類（1枚。角を折る）。{ lines: 行数 }
+    // 書類（1枚。角を折る）。{ lines: 行数（0 で白紙）, fill: 紙の色（C.kraft など）か塗り（z.mesh(C.red) など） }
     const doc = (x, y, w, h, o) => {
-      o = o || {}; const n = o.lines || 3, f = Math.min(w, h) * 0.24, sw = Math.min(2.5, Math.max(1.5, w / 22));
-      GH([[x, y], [x + w - f, y], [x + w, y + f], [x + w, y + h], [x, y + h]], solid(C.raised, { strokeWidth: sw }));
+      o = o || {}; const n = o.lines == null ? 3 : o.lines, f = Math.min(w, h) * 0.24, sw = Math.min(2.5, Math.max(1.5, w / 22));
+      GH([[x, y], [x + w - f, y], [x + w, y + f], [x + w, y + h], [x, y + h]], Object.assign(solid(C.raised), typeof o.fill === 'string' ? solid(o.fill) : o.fill, { strokeWidth: sw }));
       PL([[x + w - f, y], [x + w - f, y + f], [x + w, y + f]], { strokeWidth: Math.max(1.2, sw - 0.8), roughness: 0.5 });
       for (let i = 0; i < n; i++) {
         const yy = y + h * (0.3 + (0.48 / Math.max(1, n - 1)) * i);
@@ -328,11 +369,11 @@
       blob(x, b - 14 * s, 6 * s);
       cap(L(x, b - 14 * s, x, b - 7 * s, { strokeWidth: 2.5 * lw(s), roughness: 0.4 }));
     };
-    // 虫眼鏡。太いふちと、にぎり。x, y: レンズの中心
+    // 虫眼鏡。太いふちと、にぎり。x, y: レンズの中心、{ s, dir: -1 でにぎりが左下（既定は右下） }
     const magnifier = (x, y, o) => {
-      o = o || {}; const s = o.s || 1, k = Math.min(1.4, lw(s));
-      L(x + 11 * s, y + 11 * s, x + 19 * s, y + 19 * s, { strokeWidth: 3 * k, roughness: 0.6 });
-      cap(L(x + 18 * s, y + 18 * s, x + 31 * s, y + 31 * s, { strokeWidth: 6.5 * k, roughness: 0.6 }));
+      o = o || {}; const s = o.s || 1, k = Math.min(1.4, lw(s)), d = o.dir === -1 ? -1 : 1;
+      L(x + d * 11 * s, y + 11 * s, x + d * 19 * s, y + 19 * s, { strokeWidth: 3 * k, roughness: 0.6 });
+      cap(L(x + d * 18 * s, y + 18 * s, x + d * 31 * s, y + 31 * s, { strokeWidth: 6.5 * k, roughness: 0.6 }));
       O(x, y, 34 * s, solid(C.glass, { strokeWidth: 3.5 * k }));
     };
     // 吊り照明。x: 中心、y: 天井、{ on: 点灯, floor: 明かりが届く y, spread: 明かりの半幅 }
@@ -364,10 +405,10 @@
     };
 
     // ── 記号と、物のアイコン ──
-    // 状態の記号。x, y: 中心、kind: check / cross / alert / clock / info / question、{ s: 倍率 }
+    // 状態の記号。x, y: 中心、{ s: 倍率 }、kind: check / cross / alert / ban（禁止）/ clock / info / question / up（増える）/ down（減る）/ plus / minus / sync（くり返す）/ star（大事）
     const mark = (x, y, kind, o) => {
       o = o || {}; const s = o.s || 1;
-      const col = o.color || { check: C.green, cross: C.red, alert: C.red, info: C.blue }[kind] || C.ink;
+      const col = o.color || { check: C.green, cross: C.red, alert: C.red, ban: C.red, info: C.blue }[kind] || C.ink;
       const w = { stroke: col, strokeWidth: 3.5 * lw(s), roughness: 0.6 };
       const pt = (dx, dy) => blob(x + dx * s, y + dy * s, 5.5 * s, col);
       if (kind === 'alert') {
@@ -376,8 +417,28 @@
         cap(L(x, y - 9 * s, x, y + 4 * s, w)); pt(0, 12);
         return;
       }
+      // 星（おすすめ・大事）は、金のベタ。回る矢印（くり返す・更新）は、輪を付けない
+      if (kind === 'star') {
+        const pts = Array.from({ length: 10 }, (_, i) => { const a = -Math.PI / 2 + (Math.PI / 5) * i, r = (i % 2 ? 10.5 : 24) * s; return [x + r * Math.cos(a), y + r * Math.sin(a)]; });
+        cap(GH(pts, solid(C.gold, { roughness: 0.6 })));
+        return;
+      }
+      if (kind === 'sync') {
+        for (const m of [1, -1]) {
+          const a = (u, v) => `${x + m * u * s} ${y + m * v * s}`;
+          cap(P(`M ${a(-17, -3)} A ${17 * s} ${17 * s} 0 0 1 ${a(13, -11)}`, w));
+          cap(PL([[x + m * 15 * s, y - m * 21 * s], [x + m * 14 * s, y - m * 10 * s], [x + m * 4 * s, y - m * 13 * s]], w));
+        }
+        return;
+      }
       add(rc.circle(x, y, 44 * s, under())); O(x, y, 44 * s, { stroke: col, roughness: 0.9 });
-      if (kind === 'check') cap(PL([[x - 10 * s, y + 1 * s], [x - 3 * s, y + 9 * s], [x + 11 * s, y - 9 * s]], w));
+      if (kind === 'up' || kind === 'down') {
+        const m = kind === 'up' ? 1 : -1;
+        cap(L(x, y + m * 11 * s, x, y - m * 11 * s, w)); cap(PL([[x - 8 * s, y - m * 3 * s], [x, y - m * 11 * s], [x + 8 * s, y - m * 3 * s]], w));
+      }
+      else if (kind === 'plus' || kind === 'minus') { cap(L(x - 10 * s, y, x + 10 * s, y, w)); if (kind === 'plus') cap(L(x, y - 10 * s, x, y + 10 * s, w)); }
+      else if (kind === 'ban') cap(L(x - 15 * s, y - 15 * s, x + 15 * s, y + 15 * s, w));
+      else if (kind === 'check') cap(PL([[x - 10 * s, y + 1 * s], [x - 3 * s, y + 9 * s], [x + 11 * s, y - 9 * s]], w));
       else if (kind === 'cross') { cap(L(x - 8.5 * s, y - 8.5 * s, x + 8.5 * s, y + 8.5 * s, w)); cap(L(x + 8.5 * s, y - 8.5 * s, x - 8.5 * s, y + 8.5 * s, w)); }
       else if (kind === 'clock') {
         for (let i = 0; i < 4; i++) { const a = (Math.PI / 2) * i; L(x + 15 * s * Math.cos(a), y + 15 * s * Math.sin(a), x + 18.5 * s * Math.cos(a), y + 18.5 * s * Math.sin(a), { stroke: col, strokeWidth: 1.5, roughness: 0.3 }); }
@@ -555,6 +616,321 @@
       }
     };
 
+    // ── 場所・乗り物・機器・たとえの物 ──
+    // 部品の中の座標（u: 右へ、v: 上へ。{ s: 倍率, dir: -1 で左右を返す }）で描く道具
+    const kit = (x, b, o) => {
+      o = o || {}; const s = o.s || 1, d = o.dir === -1 ? -1 : 1, k = lw(s), X = u => x + d * u * s, Y = v => b - v * s, p = (u, v) => `${X(u)} ${Y(v)}`;
+      const G = (pts, st) => GH(pts.map(q => [X(q[0]), Y(q[1])]), st);                              // 多角形
+      const B = (u, v, w, h, st) => G([[u, v], [u + w, v], [u + w, v - h], [u, v - h]], st);      // 四角（左上が u, v）
+      const S = (pts, st) => cap(PL(pts.map(q => [X(q[0]), Y(q[1])]), st));                        // 折れ線
+      const D = (u, v, dia, st) => O(X(u), Y(v), dia * s, st);                                     // 円
+      return { o, s, k, X, Y, p, G, B, S, D };
+    };
+    const thin = (c, w) => solid(c, { strokeWidth: w || 2, roughness: 0.6 });   // 細い線で囲んだベタ（窓・扉・細部）
+    const hair = { strokeWidth: 1.5, roughness: 0.5 };                           // 細部の線
+    // オフィスビル（会社・組織）。x: 中心、b: 底、{ s, floors: 階数 }
+    const building = (x, b, o) => {
+      const { o: q, B } = kit(x, b, o), n = q.floors || 4, h = 28 + n * 19;
+      B(-33, h, 66, h, solid(C.sunken));
+      B(-37, h + 6, 74, 8, thin(C.steel));
+      for (let r = 0; r < n; r++) for (const c of [-21, 0, 21]) B(c - 7, h - 9 - r * 19, 14, 12, thin(C.glass, 1.5));
+      B(-9, 22, 18, 22, thin(C.steelDark));
+    };
+    // 家（自宅・届け先）。x: 中心、b: 底
+    const house = (x, b, o) => {
+      const { B, G, D, S } = kit(x, b, o);
+      B(15, 72, 10, 24, thin(C.brick));
+      B(-30, 42, 60, 42, solid(C.raised));
+      G([[-40, 40], [0, 76], [40, 40]], solid(C.brick, { roughness: 0.8 }));
+      B(-20, 27, 15, 27, thin(C.wood)); D(-9, 13, 3.5, solid(C.ink, { strokeWidth: 1, roughness: 0.3 }));
+      B(4, 31, 18, 16, thin(C.glass, 1.5)); S([[13, 31], [13, 15]], hair); S([[4, 23], [22, 23]], hair);
+    };
+    // 店（売る場所）。しま模様のひさし。x: 中心、b: 底
+    const shop = (x, b, o) => {
+      const { B, p } = kit(x, b, o);
+      B(-38, 56, 76, 56, solid(C.raised));
+      B(-29, 30, 17, 30, thin(C.wood)); B(-5, 33, 35, 21, thin(C.glass, 1.5));
+      for (let i = 0; i < 5; i++) { const u = -42 + i * 16.8; PH(`M ${p(u, 62)} L ${p(u + 16.8, 62)} L ${p(u + 16.8, 46)} Q ${p(u + 8.4, 36)} ${p(u, 46)} Z`, thin(i % 2 ? C.raised : C.brick)); }
+    };
+    // 工場（作る場所）。のこぎり屋根と煙突。x: 中心、b: 底
+    const factory = (x, b, o) => {
+      const { B, G, p, s } = kit(x, b, o);
+      B(-42, 82, 13, 50, thin(C.brick));
+      cap(P(`M ${p(-35, 87)} q ${-9 * s} ${-7 * s} ${-1 * s} ${-14 * s} q ${8 * s} ${-7 * s} ${1 * s} ${-14 * s}`, { stroke: C.grey, strokeWidth: 2.5, roughness: 0.8 }));
+      G([[-46, 0], [-46, 54], [-23, 36], [-23, 54], [0, 36], [0, 54], [23, 36], [23, 54], [46, 36], [46, 0]], solid(C.steel));
+      for (const u of [-37, -14, 9]) B(u, 26, 13, 11, thin(C.glass, 1.5));
+      B(29, 22, 12, 22, thin(C.steelDark));
+    };
+    // トラック（運ぶ・配送）。x: 中心、b: 底、{ s, dir: -1 で左向き }
+    const truck = (x, b, o) => {
+      const { G, B, D } = kit(x, b, o);
+      B(-52, 66, 62, 52, solid(C.raised));
+      G([[10, 50], [31, 50], [45, 33], [50, 31], [50, 14], [10, 14]], solid(C.steel));
+      G([[16, 45], [29, 45], [39, 33], [16, 33]], thin(C.glass, 1.5));
+      for (const u of [-33, 31]) { D(u, 11, 23, solid(C.body)); D(u, 11, 8, thin(C.steel, 1)); }
+    };
+    // 買い物カート（買う・注文）。x: 中心、b: 底
+    const cart = (x, b, o) => {
+      const { G, S, D, k } = kit(x, b, o);
+      S([[-38, 56], [-27, 54], [-18, 19], [24, 19]], { strokeWidth: 3 * k, roughness: 0.6 });
+      G([[-25, 47], [32, 47], [26, 25], [-19, 25]], solid(C.raised));
+      for (const u of [-9, 5, 19]) S([[u * 1.07, 47], [u * 0.93, 25]], hair);
+      S([[-22, 36], [29, 36]], hair);
+      for (const u of [-13, 19]) D(u, 8, 11, solid(C.body, { strokeWidth: 2 }));
+    };
+    // ノートパソコン（仕事・操作）。x: 中心、b: 底
+    const laptop = (x, b, o) => {
+      const { B, G, S } = kit(x, b, o);
+      B(-31, 56, 62, 43, solid(C.body)); B(-26, 51, 52, 33, solid(C.glass, { stroke: 'none', roughness: 0.5 }));
+      G([[-36, 13], [36, 13], [45, 3], [-45, 3]], solid(C.steel));
+      S([[-9, 7], [9, 7]], { stroke: C.steelDark, strokeWidth: 2.5, roughness: 0.4 });
+    };
+    // サーバ（計算する機械）。x: 中心、b: 底、{ s, n: 段数 }
+    const server = (x, b, o) => {
+      const { o: q, B, S, D } = kit(x, b, o), n = q.n || 3, h = n * 25 + 10;
+      B(-29, h, 58, h, solid(C.steelDark));
+      for (let i = 0; i < n; i++) {
+        const v = h - 7 - i * 25;
+        B(-23, v, 46, 20, thin(C.steel));
+        D(-15, v - 10, 5.5, solid(C.light, { strokeWidth: 1, roughness: 0.3 }));
+        S([[-5, v - 10], [16, v - 10]], { strokeWidth: 2, roughness: 0.4 });
+      }
+    };
+    // 歯車（仕組み・自動の処理・設定）。x, y: 中心、{ s, teeth: 歯の数 }
+    const gear = (x, y, o) => {
+      o = o || {}; const s = o.s || 1, n = o.teeth || 8, pts = [];
+      for (let i = 0; i < n; i++) { const a = (2 * Math.PI * i) / n; for (const [r, da] of [[21, -0.3], [29, -0.17], [29, 0.17], [21, 0.3]]) pts.push([x + r * s * Math.cos(a + da), y + r * s * Math.sin(a + da)]); }
+      GH(pts, solid(C.steel, { roughness: 0.6 }));
+      O(x, y, 17 * s, solid(C.raised, { strokeWidth: 2, roughness: 0.5 }));
+    };
+    // フォルダ（まとめた資料）。x: 中心、b: 底
+    const folder = (x, b, o) => {
+      const { G } = kit(x, b, o);
+      G([[-36, 2], [-36, 58], [-14, 58], [-7, 50], [36, 50], [36, 2]], solid(C.cardboard));
+      G([[-36, 0], [-41, 40], [41, 40], [36, 0]], solid(C.kraft));
+    };
+    // 本（知識・手引き）。開いた本。x: 中心、b: 底
+    const book = (x, b, o) => {
+      const { p, S, k } = kit(x, b, o);
+      for (const m of [-1, 1]) {
+        PH(`M ${p(0, 9)} C ${p(m * 14, 17)}, ${p(m * 30, 15)}, ${p(m * 44, 9)} L ${p(m * 44, 47)} C ${p(m * 30, 53)}, ${p(m * 14, 55)}, ${p(0, 47)} Z`, solid(C.raised));
+        for (const v of [40, 32, 24]) S([[m * 9, v + 4], [m * 35, v + 2]], { stroke: C.grey, strokeWidth: 1.5, roughness: 0.6 });
+      }
+      S([[-46, 7], [0, 3], [46, 7]], { strokeWidth: 3.5 * k, roughness: 0.5 });
+    };
+    // 鉛筆（書く・下書き）。x, y: 芯の先、{ s, a: 軸の向き（度。0 が右、90 が上。既定は 55）, color: 軸と芯の色（色えんぴつ。既定は、軸が金で芯が黒） }
+    const pencil = (x, y, o) => {
+      o = o || {}; const s = o.s || 1, t = ((o.a == null ? 55 : o.a) * Math.PI) / 180, ux = Math.cos(t), uy = -Math.sin(t);
+      const q = (l, w) => [x + (l * ux - w * uy) * s, y + (l * uy + w * ux) * s];   // l: 軸に沿った長さ、w: 横
+      GH([q(13, -5.5), q(58, -5.5), q(58, 5.5), q(13, 5.5)], solid(o.color || C.gold, { strokeWidth: 2 }));
+      GH([q(58, -5.5), q(66, -5.5), q(66, 5.5), q(58, 5.5)], thin(C.brick));
+      GH([q(0, 0), q(13, -5.5), q(13, 5.5)], thin(C.kraft));
+      PG([q(0, 0), q(4.5, -1.9), q(4.5, 1.9)], solid(o.color || C.ink, { strokeWidth: 1, roughness: 0.3 }));
+    };
+    // ごみ箱（捨てる・消す）。x: 中心、b: 底
+    const trash = (x, b, o) => {
+      const { G, B, S, k } = kit(x, b, o);
+      G([[-22, 50], [22, 50], [17, 0], [-17, 0]], solid(C.steel));
+      for (const u of [-8, 0, 8]) S([[u * 1.15, 42], [u, 8]], hair);
+      S([[-7, 57], [-7, 63], [7, 63], [7, 57]], { strokeWidth: 2.5 * k, roughness: 0.5 }); B(-27, 57, 54, 8, thin(C.steelDark));
+    };
+    // お札（現金・支払い）。x: 中心、b: 底
+    const banknote = (x, b, o) => {
+      const { B, D, S, k } = kit(x, b, o), w = { strokeWidth: 2 * k, roughness: 0.4 };
+      B(-38, 42, 76, 42, solid(C.kraft)); B(-32, 36, 64, 30, thin(C.kraft, 1.2));
+      D(0, 21, 22, thin(C.raised, 1.5));
+      S([[-4, 27], [0, 21], [4, 27]], w); S([[0, 21], [0, 14]], w); S([[-4, 20.5], [4, 20.5]], w); S([[-4, 17], [4, 17]], w);
+    };
+    // カード（カード払い・会員証）。x: 中心、b: 底
+    const paycard = (x, b, o) => {
+      const { B, S, X, Y, s } = kit(x, b, o);
+      RR(X(-36), Y(46), 72 * s, 46 * s, 5 * s, solid(C.glass));
+      R(X(-35), Y(38), 70 * s, 9 * s, solid(C.body, { stroke: 'none', roughness: 0.4 }));
+      B(-27, 22, 14, 11, thin(C.gold, 1.5)); S([[-6, 12], [27, 12]], { stroke: C.grey, strokeWidth: 2, roughness: 0.5 });
+    };
+    // じょうご（絞り込む・ふるいにかける）。x: 中心、b: 口の先、{ s } → { top: 入口の中心, out: 出口 }
+    const funnel = (x, b, o) => {
+      const { G, Y, s } = kit(x, b, o);
+      G([[-44, 80], [44, 80], [9, 36], [9, 0], [-9, 8], [-9, 36]], solid(C.steel));
+      E(x, Y(80), 88 * s, 15 * s, solid(C.steelDark, { strokeWidth: 2 }));
+      return { top: [x, Y(88)], out: [x, b] };
+    };
+    // 階段（段階を上がる）。x: 左下の角、b: 底、n: 段数、{ w: 段の奥行き, h: 段の高さ } → 段の上面の中心 [[x, b], …]（下の段から）
+    const stairs = (x, b, n, o) => {
+      o = o || {}; const w = o.w || 70, h = o.h || 36, pts = [[x, b]];
+      for (let i = 0; i < n; i++) pts.push([x + i * w, b - (i + 1) * h], [x + (i + 1) * w, b - (i + 1) * h]);
+      pts.push([x + n * w, b]);
+      GH(pts, solid(C.stone));
+      return Array.from({ length: n }, (_, i) => [x + (i + 0.5) * w, b - (i + 1) * h]);
+    };
+    // 壁（さえぎる物・境）。れんが積み。x: 中心、b: 底、{ w, h }
+    const wall = (x, b, o) => {
+      o = o || {}; const w = o.w || 46, h = o.h || 120, rows = Math.max(2, Math.round(h / 17)), rh = h / rows, bl = 30;
+      RH(x - w / 2, b - h, w, h, solid(C.brick));
+      for (let r = 0; r < rows; r++) {
+        if (r) L(x - w / 2, b - r * rh, x + w / 2, b - r * rh, hair);
+        for (let u = r % 2 ? bl / 2 : bl; u < w - 5; u += bl) L(x - w / 2 + u, b - r * rh, x - w / 2 + u, b - (r + 1) * rh, hair);
+      }
+    };
+    // 扉（入口・出口）。x: 中心、b: 底、{ s, open: 開いている }
+    const door = (x, b, o) => {
+      const { o: q, B, G, D } = kit(x, b, o), knob = (u, v) => D(u, v, 6, solid(C.gold, { strokeWidth: 1.5, roughness: 0.4 }));
+      B(-26, 88, 52, 88, solid(q.open ? C.sunken : C.raised, { strokeWidth: 3 }));
+      if (q.open) { G([[-22, 84], [5, 77], [5, 4], [-22, 0]], thin(C.wood)); knob(-2, 40); }
+      else { B(-21, 83, 42, 83, thin(C.wood)); knob(13, 40); }
+    };
+    // 的（狙い・目標）。x, y: 中心、{ s, hit: false で矢なし }
+    const target = (x, y, o) => {
+      o = o || {}; const s = o.s || 1, k = lw(s), w = { strokeWidth: 2.5 * k, roughness: 0.4 };
+      add(rc.circle(x, y, 66 * s, under()));
+      O(x, y, 66 * s, solid(C.raised)); O(x, y, 46 * s, thin(C.steel)); O(x, y, 27 * s, thin(C.raised)); O(x, y, 11 * s, thin(C.gold));
+      if (o.hit === false) return;
+      cap(L(x, y, x + 36 * s, y - 36 * s, { strokeWidth: 3 * k, roughness: 0.4 }));
+      for (const t of [28, 36]) { cap(L(x + t * s, y - t * s, x + (t + 10) * s, y - t * s, w)); cap(L(x + t * s, y - t * s, x + t * s, y - (t + 10) * s, w)); }
+    };
+    // 砂時計（残り時間・締め切り）。x: 中心、b: 底
+    const hourglass = (x, b, o) => {
+      const { p, B, S } = kit(x, b, o), sand = solid(C.cardboard, { stroke: 'none', roughness: 0.4 });
+      PH(`M ${p(-19, 66)} L ${p(19, 66)} C ${p(19, 48)}, ${p(4, 42)}, ${p(4, 36)} C ${p(4, 30)}, ${p(19, 24)}, ${p(19, 6)} L ${p(-19, 6)} C ${p(-19, 24)}, ${p(-4, 30)}, ${p(-4, 36)} C ${p(-4, 42)}, ${p(-19, 48)}, ${p(-19, 66)} Z`, solid(C.glass, { strokeWidth: 2 }));
+      P(`M ${p(-12, 55)} L ${p(12, 55)} Q ${p(5, 44)} ${p(0, 40)} Q ${p(-5, 44)} ${p(-12, 55)} Z`, sand);
+      P(`M ${p(-16, 8)} L ${p(16, 8)} Q ${p(8, 12)} ${p(0, 22)} Q ${p(-8, 12)} ${p(-16, 8)} Z`, sand);
+      S([[0, 40], [0, 20]], { stroke: C.cardboard, strokeWidth: 2, roughness: 0.3 });
+      B(-24, 73, 48, 7, thin(C.wood)); B(-24, 7, 48, 7, thin(C.wood));
+    };
+    // 電池（残りの力）。x: 中心、b: 底、{ s, level: 0〜1（1/4 以下は赤の網目） }
+    const battery = (x, b, o) => {
+      const { o: q, B, X, Y, s } = kit(x, b, o), n = Math.round((q.level == null ? 1 : q.level) * 4);
+      B(-8, 76, 16, 8, thin(C.steelDark));
+      RR(X(-20), Y(70), 40 * s, 70 * s, 5 * s, solid(C.raised));
+      for (let i = 0; i < n; i++) B(-13, 17 + i * 16, 26, 11, n === 1 ? mesh(C.red, 5, { stroke: C.red, strokeWidth: 1.5 }) : solid(C.ink, { strokeWidth: 1, roughness: 0.4 }));
+    };
+    // ロケット（始める・打ち上げる）。x: 中心、b: 底、{ s, fire: 炎を出す（飛んでいる） }
+    const rocket = (x, b, o) => {
+      const { o: q, p, G, D } = kit(x, b, o), f = q.fire ? 14 : -12;
+      if (q.fire) PH(`M ${p(-9, 20 + f)} Q ${p(-13, 4 + f)} ${p(0, -12 + f)} Q ${p(13, 4 + f)} ${p(9, 20 + f)} Z`, thin(C.gold));
+      for (const m of [-1, 1]) G([[m * 13, 46 + f], [m * 28, 22 + f], [m * 28, 12 + f], [m * 13, 22 + f]], thin(C.brick));
+      PH(`M ${p(0, 102 + f)} C ${p(16, 86 + f)}, ${p(17, 60 + f)}, ${p(14, 20 + f)} L ${p(-14, 20 + f)} C ${p(-17, 60 + f)}, ${p(-16, 86 + f)}, ${p(0, 102 + f)} Z`, solid(C.raised));
+      D(0, 64 + f, 15, thin(C.glass));
+    };
+    // 芽・木（育つ）。x: 中心、b: 底、{ s, stage: 1 芽 / 2 若木 / 3 木 }
+    const sprout = (x, b, o) => {
+      const { o: q, p, B, D, k } = kit(x, b, o), st = q.stage || 1;
+      const leaf = (u, v, m, r) => PH(`M ${p(u, v)} Q ${p(u + m * r * 0.4, v + r)} ${p(u + m * r * 1.4, v + r * 0.6)} Q ${p(u + m * r * 0.9, v - r * 0.3)} ${p(u, v)} Z`, thin(C.leaf));
+      if (st === 3) {
+        B(-6, 46, 12, 46, thin(C.wood));
+        for (const [u, v, dia] of [[-17, 62, 36], [17, 62, 36], [0, 80, 40]]) D(u, v, dia, solid(C.leaf));
+        D(0, 66, 30, solid(C.leaf, { stroke: 'none', roughness: 0.4 }));
+        return;
+      }
+      const h = st === 1 ? 24 : 54;
+      cap(P(`M ${p(0, 0)} Q ${p(3, h / 2)} ${p(0, h)}`, { strokeWidth: 3 * k, roughness: 0.5 }));
+      if (st === 2) { leaf(1.5, 22, 1, 13); leaf(1.5, 32, -1, 13); }
+      leaf(0, h, 1, 15); leaf(0, h, -1, 15);
+    };
+    // 山（高い目標・難所）。x: 中心、b: ふもと、{ w, h } → { top: 頂上（旗などを立てる） }
+    const mountain = (x, b, o) => {
+      o = o || {}; const w = o.w || 190, h = o.h || 130, tx = x + w * 0.06, y = b - h, k = 0.3;
+      const lx = tx - (tx - (x - w / 2)) * k, rx = tx + (x + w / 2 - tx) * k, sy = y + h * k;
+      GH([[x - w / 2, b], [tx, y], [x + w / 2, b]], solid(C.stone));
+      GH([[tx, y], [rx, sy], [tx + (rx - tx) * 0.45, sy - 11], [tx, sy + 3], [tx - (tx - lx) * 0.45, sy - 11], [lx, sy]], thin(C.raised));
+      return { top: [tx, y] };
+    };
+    // 道しるべ（分かれ道・選ぶ）。x: 柱、b: 底
+    const signpost = (x, b, o) => {
+      const { G, B } = kit(x, b, o);
+      B(-3.5, 94, 7, 94, thin(C.wood));
+      G([[-7, 88], [28, 88], [40, 78], [28, 68], [-7, 68]], thin(C.kraft, 2.5));
+      G([[7, 60], [-28, 60], [-40, 50], [-28, 40], [7, 40]], thin(C.kraft, 2.5));
+    };
+    // バケツ（ためる）。x: 中心、b: 底、{ s, leak: 穴から漏れる }
+    const bucket = (x, b, o) => {
+      const { o: q, G, p, X, Y, s, k } = kit(x, b, o);
+      cap(P(`M ${p(-27, 50)} C ${p(-24, 88)}, ${p(24, 88)}, ${p(27, 50)}`, { strokeWidth: 2.5 * k, roughness: 0.6 }));
+      G([[-28, 52], [28, 52], [21, 0], [-21, 0]], solid(C.steel));
+      E(x, Y(52), 56 * s, 13 * s, solid(C.water, { strokeWidth: 2 }));
+      if (q.leak) {
+        E(X(41), Y(1), 30 * s, 6 * s, solid(C.water, { strokeWidth: 1.2, roughness: 0.5 }));
+        cap(P(`M ${p(19, 13)} Q ${p(35, 13)} ${p(37, 2)}`, { stroke: C.water, strokeWidth: 3.5 * k, roughness: 0.6 }));
+        blob(X(17), Y(14), 6 * s);
+      }
+    };
+    // ベル（知らせる・呼び出し）。x: 中心、b: 底、{ s, ring: 鳴っている }
+    const bell = (x, b, o) => {
+      const { o: q, p, D, k } = kit(x, b, o);
+      D(0, 8, 12, solid(C.ink, { strokeWidth: 1, roughness: 0.4 }));
+      PH(`M ${p(-29, 13)} C ${p(-15, 20)}, ${p(-21, 63)}, ${p(0, 63)} C ${p(21, 63)}, ${p(15, 20)}, ${p(29, 13)} Z`, solid(C.gold));
+      D(0, 67, 9, thin(C.gold));
+      if (q.ring) for (const m of [-1, 1]) for (const r of [0, 1]) cap(P(`M ${p(m * (34 + r * 9), 58 + r * 5)} Q ${p(m * (42 + r * 10), 40)} ${p(m * (34 + r * 9), 22 - r * 5)}`, { strokeWidth: 2 * k, roughness: 0.5 }));
+    };
+    // メガホン（広く知らせる）。x: 中心、b: 底、{ s, dir: -1 で左向き }
+    const megaphone = (x, b, o) => {
+      const { G, B, S, X, Y, s, k } = kit(x, b, o);
+      S([[-12, 30], [-8, 5]], { strokeWidth: 5 * k, roughness: 0.5 });
+      B(-38, 41, 10, 14, thin(C.steelDark));
+      G([[-28, 42], [20, 62], [20, 6], [-28, 26]], solid(C.raised));
+      E(X(20), Y(34), 11 * s, 56 * s, solid(C.steel, { strokeWidth: 2 }));
+      for (const [v, w] of [[54, 62], [34, 34], [14, 6]]) S([[32, v], [44, w]], { strokeWidth: 2.5 * k, roughness: 0.5 });
+    };
+    // トロフィー（成果・達成）。x: 中心、b: 底
+    const trophy = (x, b, o) => {
+      const { p, B, k } = kit(x, b, o);
+      for (const m of [-1, 1]) cap(P(`M ${p(m * 19, 63)} C ${p(m * 39, 63)}, ${p(m * 37, 38)}, ${p(m * 13, 37)}`, { strokeWidth: 3 * k, roughness: 0.6 }));
+      B(-5, 31, 10, 17, thin(C.gold));
+      PH(`M ${p(-22, 71)} L ${p(22, 71)} C ${p(22, 45)}, ${p(12, 29)}, ${p(0, 29)} C ${p(-12, 29)}, ${p(-22, 45)}, ${p(-22, 71)} Z`, solid(C.gold));
+      B(-13, 17, 26, 8, thin(C.gold)); B(-19, 9, 38, 9, thin(C.wood));
+    };
+    // 地球（世界・海外・ネットワーク）。x: 中心、b: 底
+    const globe = (x, b, o) => {
+      const { X, Y, s } = kit(x, b, o), r = 34;
+      O(x, Y(r), 2 * r * s, solid(C.glass));
+      E(x, Y(r), r * 0.9 * s, 2 * r * s - 3, hair); L(x, Y(2 * r) + 2, x, Y(0) - 2, hair);
+      for (const v of [r * 0.5, 0, -r * 0.5]) { const h = Math.sqrt(r * r - v * v) - 1.5; L(X(-h), Y(r + v), X(h), Y(r + v), hair); }
+    };
+    // 人の集まり（大勢・全員・チーム）。胸像を並べる。x: 中心、b: 足元、n: 人数、{ s, gap: 間隔, side: 全員を灰に, main: 黒にする番号（ほかは灰） } → 1人ずつの x
+    const crowd = (x, b, n, o) => {
+      o = o || {}; const s = o.s || 0.7, gap = o.gap || 58 * s, x0 = x - ((n - 1) * gap) / 2;
+      const xs = Array.from({ length: n }, (_, i) => x0 + i * gap);
+      xs.forEach((px, i) => person(px, b, { s, side: o.main == null ? o.side : i !== o.main }));
+      return xs;
+    };
+    // 氷山（見えているのは一部）。x: 中心、y: 水面、{ w: 水の下の幅, up: 水の上の高さ, down: 水の下の深さ, sea: [左端, 右端]（水面の線を引く範囲） }
+    const iceberg = (x, y, o) => {
+      o = o || {}; const w = o.w || 210, up = o.up || 58, dn = o.down || 150, [x1, x2] = o.sea || [x - w * 0.78, x + w * 0.78];
+      GH([[x - w * 0.5, y], [x - w * 0.42, y + dn * 0.55], [x - w * 0.12, y + dn], [x + w * 0.22, y + dn * 0.9], [x + w * 0.46, y + dn * 0.45], [x + w * 0.5, y]], solid(C.glass));
+      GH([[x - w * 0.2, y], [x - w * 0.06, y - up], [x + w * 0.05, y - up * 0.72], [x + w * 0.2, y]], solid(C.raised));
+      P(`M ${x1} ${y} q ${(x2 - x1) / 12} -7 ${(x2 - x1) / 6} 0 t ${(x2 - x1) / 6} 0 t ${(x2 - x1) / 6} 0 t ${(x2 - x1) / 6} 0 t ${(x2 - x1) / 6} 0 t ${(x2 - x1) / 6} 0`, { stroke: C.water, strokeWidth: 3.5, roughness: 0.6 });
+    };
+    // 炎（燃える・壊れる・障害）。x: 中心、b: 底
+    const fire = (x, b, o) => {
+      const { p } = kit(x, b, o);
+      PH(`M ${p(0, 0)} C ${p(-30, 2)}, ${p(-30, 34)}, ${p(-12, 48)} C ${p(-12, 38)}, ${p(-6, 34)}, ${p(-2, 34)} C ${p(-8, 52)}, ${p(4, 66)}, ${p(10, 76)} C ${p(10, 58)}, ${p(30, 44)}, ${p(24, 20)} C ${p(22, 8)}, ${p(12, 0)}, ${p(0, 0)} Z`, solid(C.gold, { roughness: 0.8 }));
+      P(`M ${p(1, 4)} C ${p(-13, 6)}, ${p(-12, 22)}, ${p(-1, 32)} C ${p(1, 26)}, ${p(6, 26)}, ${p(8, 36)} C ${p(18, 22)}, ${p(14, 5)}, ${p(1, 4)} Z`, solid(C.light, { strokeWidth: 1.5, roughness: 0.6 }));
+    };
+    // おもり（重い負担）。x: 中心、b: 底
+    const weight = (x, b, o) => {
+      const { p, G, k } = kit(x, b, o);
+      cap(P(`M ${p(-11, 44)} C ${p(-13, 64)}, ${p(13, 64)}, ${p(11, 44)}`, { strokeWidth: 5 * k, roughness: 0.5 }));
+      G([[-22, 46], [22, 46], [31, 0], [-31, 0]], solid(C.steelDark));
+    };
+    // 鎖（つながり・頼り合い）。輪が2つ。x: 中心、b: 底
+    const chain = (x, b, o) => {
+      const { X, Y, s, k } = kit(x, b, o);
+      for (const m of [-1, 1]) E(X(m * 17), Y(20), 50 * s, 28 * s, { strokeWidth: 5 * k, roughness: 0.6 });
+    };
+    // パズルの1片（組み合わせる・欠けている）。x: 中心、b: 底
+    const puzzle = (x, b, o) => {
+      const { p } = kit(x, b, o);
+      PH(`M ${p(-26, 50)} L ${p(-7, 50)} C ${p(-13, 64)}, ${p(13, 64)}, ${p(7, 50)} L ${p(26, 50)} L ${p(26, 32)} C ${p(40, 38)}, ${p(40, 12)}, ${p(26, 18)} L ${p(26, 0)} L ${p(7, 0)} C ${p(13, 14)}, ${p(-13, 14)}, ${p(-7, 0)} L ${p(-26, 0)} L ${p(-26, 18)} C ${p(-12, 12)}, ${p(-12, 38)}, ${p(-26, 32)} Z`, solid(C.kraft));
+    };
+    // 計器（度合い・負荷）。半円の目盛りと針。右の端は赤の網目（危ない域）。x: 中心、b: 底、{ s, at: 針の位置（0 左 〜 1 右） }
+    const meter = (x, b, o) => {
+      const { o: q, X, Y, s, k, p } = kit(x, b, o), at = q.at == null ? 0.5 : q.at, r = 42, a0 = Math.PI * 0.28, a = Math.PI * (1 - at);
+      PH(`M ${p(-r, 4)} A ${r * s} ${r * s} 0 0 1 ${p(r, 4)} Z`, solid(C.raised));
+      P(`M ${p(0, 4)} L ${p(r * Math.cos(a0), 4 + r * Math.sin(a0))} A ${r * s} ${r * s} 0 0 1 ${p(r, 4)} Z`, mesh(C.red, 5, { stroke: C.red, strokeWidth: 1.5, roughness: 0.5 }));
+      cap(L(X(0), Y(4), X((r - 9) * Math.cos(a)), Y(4 + (r - 9) * Math.sin(a)), { strokeWidth: 3.5 * k, roughness: 0.4 }));
+      blob(X(0), Y(4), 9 * s);
+    };
+
     // ── 公式アイコン（AWS・言語・ツール）──
     // 形も色も公式のまま置く。先に zukai-icons.js を読み込む。x, y: 中心、{ size: 大きさ, label: 下に添える名前 }
     const icon = (x, y, name, o) => {
@@ -600,13 +976,14 @@
       if (label) T(x + w / 2, y + h / 2 + 6, label, { size: o.size || 18, anchor: 'middle', halo: true });
     };
 
-    // スマホ。角の丸い本体・画面・受話口。x: 中心、b: 底
+    // スマホ。角の丸い本体・画面・受話口。x: 中心、b: 底、{ s, screen: 画面の色（既定は C.glass。新しい側を C.blue にするなど） } → { screen: 画面の中心 }
     const phone = (x, b, o) => {
       o = o || {}; const s = o.s || 1, w = 46 * s, h = 80 * s;
       RR(x - w / 2, b - h, w, h, 7 * s, solid(C.body));
-      R(x - w / 2 + 5 * s, b - h + 11 * s, w - 10 * s, h - 25 * s, solid(C.glass, { stroke: 'none', roughness: 0.6 }));
+      R(x - w / 2 + 5 * s, b - h + 11 * s, w - 10 * s, h - 25 * s, solid(o.screen || C.glass, { stroke: 'none', roughness: 0.6 }));
       cap(L(x - 5 * s, b - h + 6 * s, x + 5 * s, b - h + 6 * s, { stroke: C.steel, strokeWidth: 2, roughness: 0.4 }));
       cap(L(x - 7 * s, b - 7 * s, x + 7 * s, b - 7 * s, { stroke: C.raised, strokeWidth: 2.5, roughness: 0.5 }));
+      return { screen: [x, b - h / 2 - 1.5 * s] };
     };
     // 金庫。扉・目盛りのあるダイヤル・取っ手。x: 中心、b: 底
     const safe = (x, b, o) => {
@@ -1209,10 +1586,12 @@
     };
 
     return {
-      C, tw, base, hach, mesh, solid, L, R, O, P, PL, PG, RH, RR, PH, GH, cap, T, heading, sign, arrow, elbow, ground,
+      C, tw, base, hach, mesh, solid, L, R, O, P, PL, PG, RH, RR, PH, GH, cap, T, heading, sign, arrow, elbow, ground, peek,
       person, figure, robot, crate, conveyor, queue, stack, desk, monitor, gate, board, doc, clipboard, lock, magnifier, lamp, bars, phone, safe,
       mark, cloud, bank, coin, mail, calendar, key, shield, bug, flag, bulb, icon,
       motion, sun, moon, scale, bridge, shelf,
+      building, house, shop, factory, truck, cart, laptop, server, gear, folder, book, pencil, trash, banknote, paycard,
+      funnel, stairs, wall, door, target, hourglass, battery, rocket, sprout, mountain, signpost, bucket, bell, megaphone, trophy, globe, crowd, iceberg, meter, fire, weight, chain, puzzle,
       box, cylinder, state, dot, diamond, code,
       zone, card, gauge, dots, stop, legend, zoom,
       play, say, film, cols, sequence, lanes, layers, branch, quadrant, gantt, axis, ring, pyramid,

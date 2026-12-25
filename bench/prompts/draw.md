@@ -5,7 +5,7 @@
 伝えたい1文：{{sentence}}
 
 - 出力は `{{dir}}/fig.html` の1ファイル。`templates/scene.html` を元にし、図のコードは HTML の中に書く。
-- 先に `SKILL.md` を最初から最後まで読む。情景図の手順（6章）と確認（7章）に従い、見本（`examples/scene.*` `examples/before-after.*` `examples/parts.png` `examples/icons.png`）を見る。
+- 先に `SKILL.md` を最初から最後まで読む。情景図の手順（6章）と確認（7章）に従い、見本（`examples/scene.*` `examples/before-after.*` `examples/scene-iceberg.*` `examples/scene-wall.*` `examples/parts.png` `examples/icons.png`）を見る。
 - 資料に入れる図として描く。相手に聞けないので、比喩は自分で選ぶ。
 - `node scripts/render.mjs {{dir}}/fig.html {{dir}}/fig.png` で書き出し、機械の検査が通るまで直す。PNG を目で見て直す。文字抜き（`--no-text`）の確認も自分で行う。
 - 別のエージェントは使わない。読み手のテストは、この後ベンチが行う。

@@ -62,7 +62,7 @@ description: "図解を主、文章を従にして答えるためのスキル（
 | | 数値の増減・推移 | グラフ | `chart`（折れ線）、`bars`（棒） | `chart` |
 | コードのどこを見るか | 注目する行・変える行・図との対応 | コード | `code` | `code` |
 | 画面がどう見えるか | 画面の中身と、移り変わり | ワイヤーフレーム | `screen` | `wireframe` |
-| 誰がどうなるか | 人・役割・状況 | 情景図 | 人と小道具 | `scene` `before-after` |
+| 誰がどうなるか | 人・役割・状況 | 情景図 | 人と小道具 | `scene` `before-after` `scene-iceberg` `scene-wall` |
 | | 段階ごとの行動と気持ち | ジャーニーマップ | `journey` | `journey` |
 | 全体で何が起きるか | 問い1つを、2〜4つの面に分けた答え | 全体図 | `zone` `card` | `overview-flow` `overview-compare` `overview-zoom` |
 
@@ -125,7 +125,7 @@ description: "図解を主、文章を従にして答えるためのスキル（
 - そろえられる所は、そろえる。箱の左端・中心・上端のどれかを、隣の箱と合わせる。数 px だけずれた箱を残さない。
 - 箱の中は名前だけ。全体図の帯つきの箱（`card`）にだけ、文字の代わりになる小さな図を入れる（6章）。同じ役割には同じ形と色。
 - 凡例は語だけ（`legend`）。資料名・日付・作成者・出典などのメタ情報は、理解に要らなければ載せない。
-- キャンバスは内容に合わせて広げる。詰めて文字を小さくしない。
+- キャンバスは内容に合わせて広げる。詰めて文字を小さくしない。内容が少なければ、キャンバスを詰める。小さな絵を、広い余白に浮かべない。
 
 **役割と形（構造図）**
 
@@ -189,6 +189,7 @@ description: "図解を主、文章を従にして答えるためのスキル（
 | gold / light / glass / water | #f2c230 / #ffe36e / #cfe6f7 / #6fb6ea | 実物：硬貨・かぎ / 明かり / 画面・レンズ / 汗 |
 | steel / steelDark / body | #aab3bc / #77828d / #2e2e2e | 実物：金属 / 濃い金属 / 黒い機器 |
 | cardboard / wood / stone / kraft | #d2a56b / #b9824f / #e3dccd / #f6e8c3 | 実物：段ボール / 木 / 石 / 封筒 |
+| brick / leaf | #c9856a / #8cc97a | 実物：れんが・屋根 / 草木（OK の緑と紛れない、明るい緑） |
 
 | 要素 | 決まり |
 |---|---|
@@ -247,6 +248,7 @@ const z = Zukai.create(document.getElementById('s'), { width: 1200, height: 630 
 - 大きさは、単体画像 1200×630 前後、スライド 1920×1080。外周 60 は空ける。
 - チャットの中では `svg` の `width` を `100%` にして `height` を外す。スマホでは幅 600〜720 の縦長に組む。
 - CDN が読めない環境では、`zukai.js` の中身をそのまま `<script>` に貼る。
+- HTML に直接書くスクリプトでは、`top` `location` を変数名にしない。ブラウザの名前とぶつかり、図が1つも描かれない。
 
 **動かす**（「動かして」「アニメーションで」と頼まれたときだけ。頼まれなければ静止図）
 
@@ -499,21 +501,39 @@ z.figure(j.x[2], j.b, { pose: 'wait' }); j.mood([0.4, 0.6, -0.85], { low: 2 });
 | 関数 | 描くもの |
 |---|---|
 | `person(x, b, { s, side, sweat, paper })` | いるだけの人（胸像）。`side` で脇役、`sweat` で汗、`paper` で紙を持つ |
-| `figure(x, b, { s, side, dir, pose })` | 動く人（全身）。`pose` は `stand` `walk` `run` `give`（渡す）`carry`（運ぶ）`push`（押す）`point`（指す）`wait`（待つ）`lost`（迷う）。`dir: -1` で左向き。→ `{ hand, hold, over }`（手の先・持ち物の底・頭の上） |
-| `robot(x, b, { s, off })` | 自動の働き手。`off` で止まっている |
-| `phone(x, b, { s })` / `safe(x, b, { s })` | スマホ / 金庫 |
-| `crate(x, b)` / `conveyor(x1, x2, y)` / `gate(x, b, { w, h, closed })` | 流れる箱 / コンベア（`y` が上面） / 検査ゲート（`closed` で閉じて赤い×） |
-| `queue(x, b, n)` / `stack(x, b, n, { label, labelAt })` | 作業キュー / 書類の山。`x` は左端 |
-| `desk(x1, x2, y)` / `monitor(x, y, w, h, b)` / `board(x, y, w, h)` | 机 / モニタ / 設計ボード |
-| `doc(x, y, w, h)` / `clipboard(x, y, w, h)` / `lock(x, b)` / `magnifier(x, y)` | 書類 / チェックリスト / 鍵 / 虫眼鏡 |
+| `figure(x, b, { s, side, dir, pose, sweat })` | 動く人（全身）。`pose` は下の表。`dir: -1` で左向き、`sweat` で汗。→ `{ hand, hold, over, head }`（手の先・持ち物の底・頭の上・頭の中心） |
+| `crowd(x, b, n, { s, main, side })` | 人の集まり（大勢・全員・チーム）。`main` の1人だけ黒、ほかは灰。→ 1人ずつの x |
+| `robot(x, b, { s, off, dir, pose })` | 自動の働き手。`off` で止まっている。`pose` は `give`（差し出す）`point`（腕を上げる）。→ `{ hand, hold, over }` |
+| `phone(x, b, { s, screen })` / `safe(x, b, { s })` | スマホ（`screen` で画面の色） / 金庫 |
+| `crate(x, b, { s, fill })` / `conveyor(x1, x2, y)` / `gate(x, b, { w, h, closed })` | 流れる箱 / コンベア（`y` が上面） / 検査ゲート（`closed` で閉じて赤い×） |
+| `queue(x, b, n)` / `stack(x, b, n, { w, h, label, labelAt })` | 作業キュー / 書類の山（1枚は薄く描く。`h` は1枚の厚さ）。`x` は左端 |
+| `desk(x1, x2, y, { h })` / `monitor(x, y, w, h, b)` / `board(x, y, w, h)` | 机（`h` は脚の長さ） / モニタ / 設計ボード |
+| `doc(x, y, w, h, { lines, fill })` / `clipboard(x, y, w, h)` / `lock(x, b)` / `magnifier(x, y, { s, dir })` | 書類（`lines: 0` で白紙） / チェックリスト / 鍵 / 虫眼鏡（`dir: -1` でにぎりが左下） |
 | `lamp(x, y, { on, floor, spread })` / `bars(x, b, [高さ…], { main, labels, over, limit, limitLabel, base })` / `ground(x1, x2, y)` | 照明 / 棒グラフ（`limit` で限度の線、`over` で越えた棒を赤に） / 地面 |
-| `cloud` `bank` `coin` `mail` `calendar` `key` `shield` `bug` `flag` `bulb` `(x, b, { s })` | 雲 / 銀行 / 硬貨 / 封筒 / カレンダー / かぎ / 盾 / 虫 / 旗 / 電球 |
+| `coin` `banknote` `paycard` `mail` `calendar` `key` `shield` `(x, b, { s })` | お金・手続き：硬貨 / お札 / カード / 封筒 / カレンダー / かぎ / 盾 |
+| `bank` `building` `house` `shop` `factory` `cloud` `(x, b, { s })` / `door(x, b, { s, open })` | 場所：銀行 / 会社 / 家 / 店 / 工場 / 雲（外のサービス） / 扉（入口） |
+| `truck(x, b, { s, dir })` `cart` `laptop` `server` `globe` `(x, b, { s })` / `gear(x, y, { s })` | 乗り物・機器：トラック / カート / ノートパソコン / サーバ / 地球 / 歯車（`x, y` は中心） |
+| `folder` `book` `trash` `bulb` `trophy` `(x, b, { s })` / `bell(x, b, { ring })` / `megaphone(x, b, { dir })` / `pencil(x, y, { s, a, color })` | 道具：フォルダ / 本 / ごみ箱 / 電球 / トロフィー / ベル / メガホン / 鉛筆（`x, y` は芯の先。`color` で色えんぴつ） |
+| `funnel` `hourglass` `signpost` `weight` `chain` `puzzle` `bug` `fire` `flag` `(x, b, { s })` | たとえの物：じょうご（→ `{ top, out }`） / 砂時計 / 道しるべ / おもり / 鎖 / パズル / 虫 / 炎 / 旗 |
+| `battery(x, b, { level })` / `meter(x, b, { at })` / `rocket(x, b, { fire })` / `sprout(x, b, { stage })` / `bucket(x, b, { leak })` | 電池（残り。1/4 以下は赤） / 計器（針が右ほど高い。右端は赤） / ロケット / 芽・若木・木（`stage` 1〜3） / バケツ（`leak` で漏れる） |
+| `stairs(x, b, n, { w, h })` / `wall(x, b, { w, h })` / `mountain(x, b, { w, h })` / `iceberg(x, y, { w, up, down, sea })` / `target(x, y, { s })` | 階段（`x` は左下。→ 段の上面の中心） / 壁 / 山（→ `{ top }`） / 氷山（`y` は水面。`sea` は水面の線の左右の端） / 的（`x, y` は中心） |
 | `motion(x, y, { dir, n })` / `sun(x, y)` / `moon(x, y)` | 動きの線（`n` 本。多いほど速い。`x, y` は動く物の後ろ） / 太陽（昼） / 月（夜） |
 | `scale(x, b, { tilt })` / `bridge(x1, x2, y, { broken })` / `shelf(x, b, { rows })` | 天秤（`tilt: 1` で右が下がる。→ `{ left, right }` 皿の位置） / 川にかかる橋（`broken` で落ちている） / 棚（遠くの置き場） |
-| `mark(x, y, 種類, { s })` | 状態の記号。`check`（緑）`cross` `alert`（赤）`info`（青）`clock` `question`（黒）。`x, y` は中心 |
+| `mark(x, y, 種類, { s })` | 記号。`check`（緑）`cross` `alert` `ban`（赤）`info`（青）`clock` `question` `up` `down` `plus` `minus` `sync`（黒）`star`（金）。`x, y` は中心 |
+| `peek(() => z.figure(…))` | 描かずに、部品が返す位置だけを得る。持ち物を人より先に描いて、手を手前に出すときに使う |
 | `icon(x, y, 名前, { size, label })` | 公式アイコン。`x, y` は中心。名前は `aws-lambda` `aws-s3` `python` `docker` など（一覧は `examples/brand.png` と `icons.json`）。`zukai-icons.js` を読み込んでおく |
 
-部品に無い形は、基本の線で4章の値のまま描く。実物なら、黒の輪郭に実物の色を塗る。くり返し使う形は `zukai.js` に足す。
+| 見せたい動作・気持ち | `figure` の `pose` |
+|---|---|
+| 立つ・歩く・走る | `stand` `walk` `run` |
+| 渡す・運ぶ・持ち上げる | `give` `carry` `lift`（`hold` に物を置く） |
+| 押す・引く | `push`（`hold` は押す物の左下）`pull` |
+| 指す・手元の物を見る・のぞきこむ・説明する | `point` `read`（スマホ・書類を `hold` に置く）`look` `talk` |
+| 手で止める・手を振る・座る | `stop` `wave` `sit`（いすも描く） |
+| 待つ・迷う・分からない | `wait` `lost` `shrug`（頭の上に `mark` の clock・question） |
+| 喜ぶ・落ち込む・頭を下げる | `cheer` `slump` `bow` |
+
+物は、まず部品から選ぶ（一覧は `examples/icons.png` と `examples/parts.png`）。部品に無い形だけ、基本の線で4章の値のまま描く。実物なら、黒の輪郭に実物の色を塗る。くり返し使う形は `zukai.js` に足す。
 
 **情景図**（「誰が・何をして・どうなるか」を場面で見せる）
 
@@ -521,7 +541,7 @@ z.figure(j.x[2], j.b, { pose: 'wait' }); j.mood([0.4, 0.6, -0.85], { low: 2 });
 
 1. 伝えたいことを1文にし、見出しにする。
 2. 1文を「物」と「見えない性質」（速さ・時間・原因・同じ物）に分ける。見えない性質は、文字でなく下の表の絵にする。
-3. 比喩を3案考える。案ごとに「文字を消しても1文が言えるか」を確かめ、言える案を選ぶ。見本と同じ比喩（コンベア・照明）は、合うときだけ使う。決めきれなければ案を見せて選んでもらう。
+3. 比喩を3案考える。案ごとに「文字を消しても1文が言えるか」を確かめ、言える案を選ぶ。見本と同じ比喩（コンベア・照明・氷山・壁）は、合うときだけ使う。決めきれなければ案を見せて選んでもらう。
 
 | 伝えたい関係 | 比喩 | 部品 |
 |---|---|---|
@@ -537,6 +557,18 @@ z.figure(j.x[2], j.b, { pose: 'wait' }); j.mood([0.4, 0.6, -0.85], { low: 2 });
 | 確認・守る | 虫眼鏡・チェックリスト・鍵・金庫 | `magnifier` `clipboard` `lock` `safe` |
 | 写し・予備 | 同じ形の物を2つ、離して置く | — |
 | 任せる・受け渡す | 渡す人と、受け取って働く相手 | `figure`（give） `robot` |
+| 絞り込む・ふるいにかける | じょうご。入口に大勢、出口に少し | `funnel` `crowd` |
+| 段階を上がる・積み上げる | 階段を上る人 | `stairs` `figure` |
+| さえぎる・届かない | 間に立つ壁 | `wall` |
+| 見えているのは一部 | 氷山 | `iceberg` |
+| 漏れる・取りこぼす | 穴の空いたバケツ | `bucket` |
+| 目標・狙い | 的、山の上の旗 | `target` `mountain` `flag` |
+| 重い負担 | おもりを押す・運ぶ人 | `weight` `figure`（push・carry） |
+| 残りの時間・残りの力 | 砂時計・電池 | `hourglass` `battery` |
+| 選ぶ・分かれる | 道しるべ | `signpost` |
+| 始める・育てる | ロケット、芽から木へ | `rocket` `sprout` |
+| つながる・欠けている | 鎖、パズルの1片 | `chain` `puzzle` |
+| 壊れる・障害 | 炎 | `fire` |
 
 | 見えない性質 | 絵にする方法 |
 |---|---|
@@ -546,8 +578,11 @@ z.figure(j.x[2], j.b, { pose: 'wait' }); j.mood([0.4, 0.6, -0.85], { low: 2 });
 | 同じ物 | 同じ形・色・大きさで描く。虫眼鏡の中の物も、外の物と同じ色 |
 | 問題のある物 | 形は同じにして、色だけ赤にする |
 | 止まる | 閉じたゲート・落ちた橋・×（`mark` の cross） |
-| 困る・待つ・迷う | 汗（`person` の sweat）、待つ・迷うポーズ |
-| 誰が何をするか | ポーズ（渡す・運ぶ・押す・指す） |
+| 困る・待つ・迷う | 汗（`person` `figure` の sweat）、待つ・迷うポーズ |
+| 喜ぶ・落ち込む | ポーズ（`cheer` `slump`）。顔は描かない |
+| 増える・減る | 物の数、記号（`mark` の up・down） |
+| 度合い・負荷 | 計器の針（`meter`） |
+| 誰が何をするか | ポーズ（上の表。渡す・運ぶ・押す・のぞきこむ・止める） |
 
 4. 場面は1枚に2つまで。主役の人は1場面に1人。小道具は5種類まで。
 5. 地面→小道具→人→持ち物→文字の順に描く（後に描いたものが手前）。
@@ -557,6 +592,8 @@ z.figure(j.x[2], j.b, { pose: 'wait' }); j.mood([0.4, 0.6, -0.85], { low: 2 });
 - 意味を説明できない小道具（空の机・白い紙・ただ立つ人）は置かない。
 - 動作を見せる人は `figure`、いるだけの人は `person`。動作を矢印の名前（「頼む」「確かめる」）で書かず、ポーズと持ち物で見せる。
 - 人と物は、場面ごとの足元の線にそろえる。頭と手元を小道具で隠さない。
+- **主役の場面を大きく描く。** 主役の人は、キャンバスの高さの 1/4 以上にする。物の大きさの順は、実物に合わせる（建物 > 人 > 手に持つ物）。小さな物が主役のときは、物だけを大きくせず、建物の中に置くか、虫眼鏡の中に入れる。
+- **道具は、手に持たせる。** 虫眼鏡・鉛筆・スマホ・書類は、全身の人（`figure`）の `hand` `hold` に合わせて置く。胸像の横に浮かべない。流れる物は、人の手に合う大きさにする（`crate` の `s`）。
 - 人は顔を描かない。気持ちは汗・チェックなどの記号と、物の量で表す。吹き出しは使わない。
 - 比較は左に前、右に後。右にだけ青を使い、色でも違いを見せる（右が悪い側なら赤）。
 

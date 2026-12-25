@@ -20,6 +20,12 @@
 
 ![前と後を並べた情景図の見本。夜も、振込が止まらず金庫へ届く](examples/before-after.png)
 
+人は、動作と気持ちを21のポーズで見せる。物は、場所・乗り物・道具・たとえの物（じょうご・階段・壁・氷山など）を部品から選ぶ。
+
+| たとえの物を使う | 人どうしのやり取り |
+|:-:|:-:|
+| [![情景図の見本。見つかる不具合は、起きている不具合のごく一部](examples/scene-iceberg.png)](examples/scene-iceberg.png) | [![情景図の見本。部署の間に壁があると、頼んだ仕事が届かない](examples/scene-wall.png)](examples/scene-wall.png) |
+
 ### 全体で何が起きるか（全体図）
 
 資料の要になる図。問い1つを面に分け、箱の中に、文字の代わりになる小さな図を描く。
@@ -94,7 +100,7 @@
 
 ![声に合わせて描き足されるスイムレーンの見本（GIF は声なし）](docs/readme-film.gif)
 
-部品の一覧は [parts](examples/parts.png) と [icons](examples/icons.png)、公式アイコンは [brand](examples/brand.png)。
+部品の一覧は [parts](examples/parts.png)（箱・矢印・人のポーズ・小道具）と [icons](examples/icons.png)（記号と、物のアイコン）、公式アイコンは [brand](examples/brand.png)。
 
 ## 図になるまでの仕組み
 

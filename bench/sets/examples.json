@@ -10,5 +10,17 @@
     "html": "examples/before-after.html",
     "sentence": "24時間化で、夜も、振込が止まらず金庫へ届くようになった",
     "must": ["前は、夜に止められて物がたまっていた", "後は、夜も通って先へ届く"]
+  },
+  {
+    "id": "scene-iceberg",
+    "html": "examples/scene-iceberg.html",
+    "sentence": "見つかる不具合は、起きている不具合のごく一部",
+    "must": ["見えている所（水の上）にある物は、少ない", "見えていない所（水の下）に、同じ物がずっと多くある"]
+  },
+  {
+    "id": "scene-wall",
+    "html": "examples/scene-wall.html",
+    "sentence": "部署の間に壁があると、頼んだ仕事が届かない",
+    "must": ["2人の間を、壁がさえぎっている", "渡そうとした物は相手に届かず、手前にたまる（相手は待っている）"]
   }
 ]

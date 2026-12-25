@@ -9,7 +9,10 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 export const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const nm = path.join(root, 'node_modules');
 
-export const chrome = [process.env.CHROME_PATH, '/usr/bin/google-chrome', '/usr/bin/chromium', '/usr/bin/chromium-browser',
+// Playwright が入れた Chromium（/opt/pw-browsers、~/.cache/ms-playwright）も探す
+const pw = [process.env.PLAYWRIGHT_BROWSERS_PATH, '/opt/pw-browsers', path.join(process.env.HOME || '', '.cache/ms-playwright')].filter(Boolean)
+  .flatMap(d => (fs.existsSync(d) ? fs.readdirSync(d).filter(n => /^chromium-\d+$/.test(n)).sort().reverse().flatMap(n => ['chrome-linux64/chrome', 'chrome-linux/chrome'].map(f => path.join(d, n, f))) : []));
+export const chrome = [process.env.CHROME_PATH, '/usr/bin/google-chrome', '/usr/bin/chromium', '/usr/bin/chromium-browser', ...pw,
   '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
   'C:/Program Files/Google/Chrome/Application/chrome.exe'].find(p => p && fs.existsSync(p));
 
