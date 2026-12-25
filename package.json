@@ -1,6 +1,6 @@
 {
   "name": "zukai",
-  "version": "0.7.0",
+  "version": "0.8.0",
   "private": true,
   "description": "Zukai: 図解を主、文章を従にする Claude 用スキルと、手描き風の図の部品・型の骨組み",
   "license": "MIT",

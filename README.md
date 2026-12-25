@@ -2,30 +2,77 @@
 
 図解を主、文章を従にして答えるための Claude 用スキルと、手書き風の図を描く部品集。絵柄は、ホワイトボードに4色ボールペンで手書きした絵。
 
-[目的](#目的) ・ [何が描けるか](#何が描けるか) ・ [図になるまでの仕組み](#図になるまでの仕組み) ・ [質を上げる工夫](#質を上げる工夫) ・ [使い方](#使い方) ・ [開発](#開発)
-
-## 目的
+![文字だらけの説明を、手書きの図で分かるようにする](docs/readme-purpose.png)
 
 文字だらけの説明は、読んでも構造がつかみにくい。同じ中身を手書き風の図に替えて、読み手が短い時間で分かり、自分の言葉で説明できるようにする。
 
-![文字だらけの説明を、手書きの図で分かるようにする](docs/readme-purpose.png)
+[何が描けるか](#何が描けるか) ・ [図になるまでの仕組み](#図になるまでの仕組み) ・ [質を上げる工夫](#質を上げる工夫) ・ [使い方](#使い方) ・ [開発](#開発)
 
 ## 何が描けるか
 
-読み手の問いを1つ決めると、図の形（型）が決まる。
+読み手の問いを1つ決めると、図の形（型）が決まる。下の図は、どれも [`examples/`](examples) にある見本で、Claude は描く前に、使う型の見本を見る。
 
-![問いごとの型の一覧](docs/readme-types.png)
+### 誰がどうなるか（情景図）
 
-場面で伝える情景図。
+人と物の場面で、状況や変化を直感でつかませる。文字をすべて消しても、伝えたい1文が言える絵にする。
 
-![情景図の見本](examples/scene.png)
+![情景図の見本。人が見るのは、止まった振込だけ](examples/scene.png)
 
-資料の要になる全体図。問い1つを面に分け、箱の中に小さな図を描く。
+![前と後を並べた情景図の見本。夜も、振込が止まらず金庫へ届く](examples/before-after.png)
 
-![全体図の見本](examples/overview-flow.png)
+### 全体で何が起きるか（全体図）
 
-- 見本は [`examples/`](examples) に、型ごとにある。部品は [parts](examples/parts.png)、公式アイコンは [brand](examples/brand.png)。
-- 流れ図・スイムレーン・シーケンス図・状態遷移図・循環図は、頼めば動かせる（`examples/<型>-play.html`）。
+資料の要になる図。問い1つを面に分け、箱の中に、文字の代わりになる小さな図を描く。
+
+![全体図の見本。記帳されるのは、関門を2つ通るか、人が解いた振込だけ](examples/overview-flow.png)
+
+| 対比 | 拡大 |
+|:-:|:-:|
+| [![全体図（対比）の見本](examples/overview-compare.png)](examples/overview-compare.png) | [![全体図（拡大）の見本](examples/overview-zoom.png)](examples/overview-zoom.png) |
+
+### 何でできているか
+
+| 体系図 | ピラミッド | 層 |
+|:-:|:-:|:-:|
+| [![体系図の見本](examples/nested.png)](examples/nested.png) | [![ピラミッドの見本](examples/pyramid.png)](examples/pyramid.png) | [![層の見本](examples/layers.png)](examples/layers.png) |
+
+| ツリー | 構成図 | 構成図（公式アイコン） |
+|:-:|:-:|:-:|
+| [![ツリーの見本](examples/tree.png)](examples/tree.png) | [![構成図の見本](examples/architecture.png)](examples/architecture.png) | [![公式アイコンを使った構成図の見本](examples/aws.png)](examples/aws.png) |
+
+### どう進むか
+
+| 流れ図 | スイムレーン | シーケンス図 |
+|:-:|:-:|:-:|
+| [![流れ図の見本](examples/flow.png)](examples/flow.png) | [![スイムレーンの見本](examples/swimlane.png)](examples/swimlane.png) | [![シーケンス図の見本](examples/sequence.png)](examples/sequence.png) |
+
+| 状態遷移図 | 循環図 |
+|:-:|:-:|
+| [![状態遷移図の見本](examples/state.png)](examples/state.png) | [![循環図の見本](examples/loop.png)](examples/loop.png) |
+
+| 工程表 | 年表 |
+|:-:|:-:|
+| [![工程表の見本](examples/gantt.png)](examples/gantt.png) | [![年表の見本](examples/timeline.png)](examples/timeline.png) |
+
+### どうつながるか・どこに位置するか
+
+| コンセプトマップ | 比較図 | 4象限 |
+|:-:|:-:|:-:|
+| [![コンセプトマップの見本](examples/concept.png)](examples/concept.png) | [![比較図の見本](examples/compare.png)](examples/compare.png) | [![4象限の見本](examples/quadrant.png)](examples/quadrant.png) |
+
+### コードのどこを見るか
+
+印刷した紙のコードに、ペンで書き込む。色は構文ではなく、意味に付ける。
+
+<a href="examples/code.png"><img src="examples/code.png" alt="コードの見本。注目する行、変える行、図とつなぐ行" width="560"></a>
+
+### 動かす
+
+流れ図・スイムレーン・シーケンス図・状態遷移図・循環図は、頼めば動かせる。青い印が1つ、線の上を進んで繰り返す（`examples/<型>-play.html`）。
+
+![動くスイムレーンの見本](docs/readme-play.gif)
+
+部品の一覧は [parts](examples/parts.png) と [icons](examples/icons.png)、公式アイコンは [brand](examples/brand.png)。
 
 ## 図になるまでの仕組み
 
@@ -134,6 +181,7 @@ CDN の読み込みは、このリポジトリと `node_modules` のファイル
 
 - 公式アイコンは、`icons.json` に1行足して `npm run icons`。
 - この README の図は [`docs/`](docs) にある。`npm run examples` で一緒に書き出す。
+- 動く見本の GIF（`docs/readme-play.gif`）は、`sh scripts/gif.sh examples/swimlane-play.html docs/readme-play.gif 16` で作り直す。Python と Pillow が要る。
 - jsDelivr は `@main` の中身を最大12時間キャッシュする。push した変更が、CDN から読み込む側にすぐ反映されないときがある。
 
 ## 謝辞

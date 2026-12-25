@@ -1,11 +1,17 @@
 // code の見本。HTML 側に <svg id="s"> を置き、rough.js と zukai.js の後に読み込む。
 // 印刷した紙のコードに、ペンで書き込む。色は構文ではなく意味に付ける（青＝注目、赤＝消す、緑＝足す）。
-document.getElementById('s').setAttribute('aria-label', '振込のコードの3つの見せ方。注目する行は青のマーカーで「不正なら、ここで止まる」。変える行は赤で消し、緑で足して「同じ依頼を、二重に記帳しない」。図とつなぐときは、不正を確かめる行が不正検知へ、記帳する行が勘定系へつながる。');
-const z = Zukai.create(document.getElementById('s'), { width: 1040, height: 1000 }), C = z.C;
+document.getElementById('s').setAttribute('aria-label', '振込のコードの3つの見せ方。注目する行は青のマーカーを引き、手書きで「不正なら、ここで止まる」と添える。変える行は赤で消し、緑で足して「同じ依頼を、二重に記帳しない」と添える。図とつなぐときは、不正を確かめる行を不正検知へ、記帳する行を勘定系へ、青い矢印でつなぐ。');
+const z = Zukai.create(document.getElementById('s'), { width: 880, height: 1024 }), C = z.C;
 z.heading(60, 56, 'コードは、印刷した紙にペンで書き込む');
-const X = 60, W = 540, NOTE = 700;
+const X = 60, W = 420, NOTE = 540;   // 紙の左端と幅、手書きの一言の左端
 
-// 注目する行：青のマーカーと、手書きの一言
+// 手書きの一言：紙の外に書き、行の右端へ、ペンで矢印を引く
+const note = (p, s) => {
+  z.arrow([[NOTE - 12, p.y + 30], [p.r + 50, p.y + 27], [p.r, p.y + 3]], { strokeWidth: 2, head: 11 });
+  z.T(NOTE, p.y + 31, s, { size: 21 });
+};
+
+// 注目する行：青のマーカー
 z.T(X, 112, '注目する行', { size: 20 });
 const a = z.code(X, 134, [
   'async function transfer(req) {',
@@ -16,9 +22,7 @@ const a = z.code(X, 134, [
   '  return receipt(req);',
   '}',
 ], { w: W, focus: [4] });
-const a4 = a.line(4);
-z.arrow([[NOTE - 12, a4.y + 34], [NOTE - 80, a4.y + 22], [a4.r, a4.y + 2]], { strokeWidth: 2, head: 11 });
-z.T(NOTE, a4.y + 36, '不正なら、ここで止まる', { size: 21 });
+note(a.line(4), '不正なら、ここで止まる');
 
 // 変える行：赤と − で消し、緑と + で足す
 const y2 = a.bottom + 76;
@@ -31,11 +35,9 @@ const b = z.code(X, y2, [
   '  return receipt(req);',
   '}',
 ], { w: W, del: [3], add: [4] });
-const b4 = b.line(4);
-z.arrow([[NOTE - 12, b4.y + 40], [NOTE - 70, b4.y + 30], [b4.r, b4.y + 4]], { strokeWidth: 2, head: 11 });
-z.T(NOTE, b4.y + 42, '同じ依頼を、二重に記帳しない', { size: 21 });
+note(b.line(4), '同じ依頼を、二重に記帳しない');
 
-// 図とつなぐ：つなぐ行だけ黒にして、行から図の形へ矢印を引く
+// 図とつなぐ：つなぐ行だけ黒にして、行から図の形へ青い矢印を引く
 const y3 = b.bottom + 76;
 z.T(X, y3 - 22, '図とつなぐ', { size: 20 });
 const c = z.code(X, y3, [
@@ -46,8 +48,10 @@ const c = z.code(X, y3, [
   '  return receipt(req);',
   '}',
 ], { w: W, only: [2, 4] });
-const c2 = c.line(2), c4 = c.line(4), bx = 800, by = c2.y - 70, cy = c4.y + 8;
-z.arrow([[c2.r, c2.y], [(c2.r + bx) / 2, c2.y - 6], [bx - 12, by + 34]], { stroke: C.blue, head: 12 });
-z.arrow([[c4.r, c4.y], [(c4.r + bx) / 2 + 20, c4.y + 26], [bx + 18, cy + 46]], { stroke: C.blue, head: 12 });
-z.box(bx, by, 180, 64, '不正検知', { role: 'main' });
-z.cylinder(bx + 30, cy, 120, 84, '勘定系');
+const BX = 640, c2 = c.line(2), c4 = c.line(4);              // 図は、紙の上端と下端にそろえて置く
+z.box(BX, y3, 180, 60, '不正検知', { role: 'main' });
+z.cylinder(BX + 30, c.bottom - 80, 120, 80, '勘定系');
+z.arrow([[BX + 90, y3 + 68], [BX + 90, c.bottom - 88]]);
+const link = (p, x, y) => z.arrow([[p.r, p.y], [(p.r + x) / 2, p.y], [x - 12, y]], { stroke: C.blue, head: 12 });
+link(c2, BX, y3 + 30);
+link(c4, BX + 30, c.bottom - 36);

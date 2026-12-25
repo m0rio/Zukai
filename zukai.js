@@ -956,7 +956,7 @@
     };
 
     return {
-      C, tw, base, hach, mesh, solid, L, R, O, P, PL, PG, RH, T, heading, sign, arrow, elbow, ground,
+      C, tw, base, hach, mesh, solid, L, R, O, P, PL, PG, RH, RR, PH, GH, cap, T, heading, sign, arrow, elbow, ground,
       person, figure, robot, crate, conveyor, queue, stack, desk, monitor, gate, board, doc, clipboard, lock, magnifier, lamp, bars, phone, safe,
       mark, cloud, bank, coin, mail, calendar, key, shield, bug, flag, bulb, icon,
       motion, sun, moon, scale, bridge, shelf,

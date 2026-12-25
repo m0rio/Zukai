@@ -142,11 +142,14 @@ const check = await page.evaluate(() => {
       if (p && far(p, a) && far(p, b)) return cross.push({ x: r1(p[0]), y: r1(p[1]) });
     }
   }));
-  // そろえ忘れ。箱（data-z="box"）の左・中心・右、上・中心・下のどれもそろっていないのに、6px 以内で近い組
+  // そろえ忘れ。近くにある箱（data-z="box"）の左・中心・右、上・中心・下のどれもそろっていないのに、6px 以内で近い組
   const boxes = [...svg.querySelectorAll('[data-z="box"]')].map(e => { const [x, y, w, h] = e.getAttribute('data-b').split(' ').map(Number); return { x, y, w, h, label: e.getAttribute('data-label') || '' }; });
   const align = [], near = (p, q) => { const d = p.map((v, k) => Math.abs(v - q[k])); return d.some(v => v <= 0.5) ? 0 : Math.min(...d) <= 6 ? Math.min(...d) : 0; };
+  const gap = (p, pl, q, ql) => Math.max(0, Math.max(p, q) - Math.min(p + pl, q + ql));
   boxes.forEach((a, i) => boxes.slice(i + 1).forEach(b => {
-    const dx = near([a.x, a.x + a.w / 2, a.x + a.w], [b.x, b.x + b.w / 2, b.x + b.w]), dy = near([a.y, a.y + a.h / 2, a.y + a.h], [b.y, b.y + b.h / 2, b.y + b.h]);
+    // 離れた箱の数 px のずれは、目に付かない。縦にそろえる組は上下に、横にそろえる組は左右に、160px 以内で近い組だけを見る
+    const dx = gap(a.y, a.h, b.y, b.h) <= 160 && near([a.x, a.x + a.w / 2, a.x + a.w], [b.x, b.x + b.w / 2, b.x + b.w]);
+    const dy = gap(a.x, a.w, b.x, b.w) <= 160 && near([a.y, a.y + a.h / 2, a.y + a.h], [b.y, b.y + b.h / 2, b.y + b.h]);
     if (dx) align.push({ a: a.label, b: b.label, axis: 'x', off: +dx.toFixed(1), x: r1(a.x), y: r1(a.y) });
     if (dy) align.push({ a: a.label, b: b.label, axis: 'y', off: +dy.toFixed(1), x: r1(a.x), y: r1(a.y) });
   }));

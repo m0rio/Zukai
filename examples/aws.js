@@ -1,25 +1,30 @@
 // aws の見本。公式アイコンを使った構成図。rough.js・zukai.js・zukai-icons.js の後に読み込む。
-document.getElementById('s').setAttribute('aria-label', '振込を AWS で組んだ構成図。利用者のアプリが API Gateway を呼び、Lambda が DynamoDB に記帳する。通知は SQS を通して別の Lambda へ非同期で渡す。');
-const z = Zukai.create(document.getElementById('s'), { width: 1200, height: 540 }), C = z.C;
+document.getElementById('s').setAttribute('aria-label', '振込を AWS で組んだ構成図。利用者のアプリが API Gateway を呼び、Lambda が DynamoDB の口座の台帳に同期で記帳する。通知は SQS に入れ、別の Lambda が非同期でアプリへ届ける。');
+const z = Zukai.create(document.getElementById('s'), { width: 1200, height: 550 }), C = z.C;
 z.heading(60, 56, '記帳は同期、通知は SQS で切り離す');
-const Y = 250, S = 64;
+z.legend(923, 58, [['line', '同期'], ['dash', '非同期']]);
+const [c1, c2, c3] = [530, 780, 1030], Y = 220, Y2 = 410, S = 64;   // 3つの列と、同期の行・通知の行
+const name = (x, s) => z.T(x, Y + 64, s, { size: 18, anchor: 'middle' });
+const dash = { strokeLineDash: [9, 7] };
 
 // 範囲
-z.box(400, 110, 740, 380, 'AWS', { role: 'scope' });
+z.box(410, 110, 730, 380, 'AWS', { role: 'scope' });
 
-// つながり（実線は同期、破線は非同期）
-z.arrow([[160, Y], [236, Y]]);
-z.arrow([[324, Y], [476, Y]]);
-z.arrow([[564, Y], [676, Y]]);
-z.arrow([[764, Y], [956, Y]]);
-z.elbow([[720, Y + 66], [720, 410], [810, 410]], { strokeLineDash: [9, 7] });
-z.arrow([[900, 410], [956, 410]], { strokeLineDash: [9, 7] });
+// つながり：上の行は同期で、左から右へまっすぐ。通知は SQS へ落として切り離し、下の行をアプリへ戻る
+z.arrow([[160, Y], [246, Y]]);
+z.arrow([[314, Y], [c1 - 44, Y]]);
+z.arrow([[c1 + 44, Y], [c2 - 44, Y]]);
+z.arrow([[c2 + 44, Y], [c3 - 44, Y]]);  z.T((c2 + c3) / 2, Y - 20, '記帳', { size: 17, anchor: 'middle' });
+z.arrow([[c2, Y + 70], [c2, Y2 - 44]], dash);
+z.arrow([[c2 - 44, Y2], [c1 + 44, Y2]], dash);
+z.elbow([[c1 - 44, Y2], [280, Y2], [280, Y + 84]], dash);
 
-// 人と実物は手描き、サービスは公式アイコン
-z.person(110, 286, { s: 0.9, side: true }); z.T(110, 312, '利用者', { anchor: 'middle' });
-z.phone(280, 290);                          z.T(280, 314, 'アプリ', { anchor: 'middle' });
-z.icon(520, Y, 'aws-api-gateway', { size: S, label: 'API Gateway' });
-z.icon(720, Y, 'aws-lambda', { size: S, label: '振込' });
-z.icon(1000, Y, 'aws-dynamodb', { size: S, label: '口座の台帳' });
-z.icon(855, 410, 'aws-sqs', { size: S, label: 'SQS' });
-z.icon(1000, 410, 'aws-lambda', { size: S, label: '通知' });
+// 人と実物は手描き、サービスは公式アイコン。アイコンの下に、役目の名前を添える
+z.person(110, Y + 36, { s: 0.9, side: true }); name(110, '利用者');
+z.phone(280, Y + 40);                          name(280, 'アプリ');
+const ic = (x, y, id, s) => z.icon(x, y, id, { size: S, label: s, labelSize: 18 });
+ic(c1, Y, 'aws-api-gateway', 'API Gateway');
+ic(c2, Y, 'aws-lambda', '振込');
+ic(c3, Y, 'aws-dynamodb', '口座の台帳');
+ic(c2, Y2, 'aws-sqs', 'SQS');
+ic(c1, Y2, 'aws-lambda', '通知');
