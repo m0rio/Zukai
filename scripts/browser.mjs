@@ -17,8 +17,8 @@ const fontDir = path.join(nm, '@fontsource/yusei-magic');
 const FAKE = 'https://zukai.local/fonts/';
 const local = url => {
   if (/cdn\.jsdelivr\.net\/npm\/roughjs/.test(url)) return { file: path.join(nm, 'roughjs/bundled/rough.js'), type: 'text/javascript' };
-  if (/cdn\.jsdelivr\.net\/gh\/m0rio\/zukai[^/]*\/zukai\.js/i.test(url)) return { file: path.join(root, 'zukai.js'), type: 'text/javascript' };
-  if (/cdn\.jsdelivr\.net\/gh\/m0rio\/zukai[^/]*\/zukai-icons\.js/i.test(url)) return { file: path.join(root, 'zukai-icons.js'), type: 'text/javascript' };
+  const own = /cdn\.jsdelivr\.net\/gh\/m0rio\/zukai[^/]*\/(zukai(?:-icons)?\.js)/i.exec(url);
+  if (own) return { file: path.join(root, own[1].toLowerCase()), type: 'text/javascript' };
   if (/fonts\.googleapis\.com\/css.*Yusei\+Magic/.test(url)) {
     const css = fs.readFileSync(path.join(fontDir, '400.css'), 'utf8').replace(/url\(\.\/files\//g, `url(${FAKE}`);
     return { body: css, type: 'text/css' };
@@ -43,10 +43,9 @@ export async function open(browser, src, { width = 1200, height = 630, scale = 2
   page.on('request', req => {
     const hit = local(req.url());
     if (!hit) return req.continue();
-    const headers = { 'access-control-allow-origin': '*' };
-    if (hit.body != null) return req.respond({ status: 200, contentType: hit.type, headers, body: hit.body });
-    if (!fs.existsSync(hit.file)) return req.respond({ status: 404, body: '' });
-    req.respond({ status: 200, contentType: hit.type, headers, body: fs.readFileSync(hit.file) });
+    const body = hit.body ?? (fs.existsSync(hit.file) ? fs.readFileSync(hit.file) : null);
+    if (body == null) return req.respond({ status: 404, body: '' });
+    req.respond({ status: 200, contentType: hit.type, headers: { 'access-control-allow-origin': '*' }, body });
   });
   await page.setViewport({ width, height, deviceScaleFactor: scale });
   await page.goto(pathToFileURL(path.resolve(src)).href, { waitUntil: 'networkidle0', timeout: 30000 });

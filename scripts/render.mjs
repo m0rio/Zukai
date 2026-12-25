@@ -2,7 +2,7 @@
 //   node scripts/render.mjs <入力.html> <出力.png> [幅] [高さ] [--no-text] [--at=<秒>] [--cvd=d|p]
 // --no-text は、SVG の文字をすべて消して書き出す（文字抜きテスト用。SKILL.md 7章）。
 // --cvd=d（D型）/ --cvd=p（P型）は、赤と緑を見分けにくい色覚での見え方に近づけて書き出す（SKILL.md 7章「色覚」）。
-// 結果の texts は文字の個数、chars は文字数（空白を除く）。
+// 結果の texts は文字の個数、chars は文字数（空白を除く）。fail は失敗の件数、warn は警告の件数。
 // 書き出すたびに、SVG を検査する（SKILL.md 7章「機械の検査」）。結果の check に、見つけた場所を返す。
 //   overlap 文字どうしの重なり / clip 画面からのはみ出し / small 15px より小さい文字 → 失敗で終わる
 //   through 線が文字を貫いている疑い / cross 矢印の交差 / align そろえ忘れ（数 px のずれ）
@@ -10,18 +10,21 @@
 // CDN への読み込みは、ローカルのファイルに差し替わる（scripts/browser.mjs）。ネットワークが無い環境でも書き出せる。
 import { launch, open } from './browser.mjs';
 
-const noText = process.argv.includes('--no-text');
-const atArg = process.argv.find(a => a.startsWith('--at='));
-const cvdArg = process.argv.find(a => a.startsWith('--cvd='));
-const [src, out, argW, argH] = process.argv.slice(2).filter(a => a !== '--no-text' && a !== atArg && a !== cvdArg);
+const args = process.argv.slice(2);
+const opt = k => args.find(a => a.startsWith(`--${k}=`))?.slice(k.length + 3);
+const noText = args.includes('--no-text'), at = opt('at');
+const [src, out, argW, argH] = args.filter(a => !a.startsWith('--'));
 // 色覚の見え方に近づける行列（Machado ほか 2009、強さ 1.0。線形 RGB に掛ける）
 const CVD = {
   p: '0.152286 1.052583 -0.204868 0 0  0.114503 0.786281 0.099216 0 0  -0.003882 -0.048116 1.051998 0 0  0 0 0 1 0',
   d: '0.367322 0.860646 -0.227968 0 0  0.280085 0.672501 0.047413 0 0  -0.011820 0.042940 0.968881 0 0  0 0 0 1 0',
 };
-const cvd = cvdArg && CVD[cvdArg.slice(6)];
-if (cvdArg && !cvd) { console.error('--cvd は d（D型）か p（P型）'); process.exit(2); }
-if (!src || !out) { console.error('usage: node scripts/render.mjs <in.html> <out.png> [width] [height] [--no-text]'); process.exit(2); }
+const cvd = CVD[opt('cvd')];
+if (opt('cvd') != null && !cvd) { console.error('--cvd は d（D型）か p（P型）'); process.exit(2); }
+if (!src || !out) { console.error('usage: node scripts/render.mjs <in.html> <out.png> [width] [height] [--no-text] [--at=<秒>] [--cvd=d|p]'); process.exit(2); }
+// 検査の種類。FAIL は1件でもあれば失敗で終わる。WARN は警告だけ（PNG を目で確かめる）
+const FAIL = { overlap: '文字の重なり', clip: 'はみ出し', small: '小さい文字' };
+const WARN = { through: '線が文字を貫いている疑い', cross: '矢印の交差', align: '箱のそろえ忘れ（数 px のずれ）の疑い', blank: '余白の偏り', sentence: '箱の中に文を入れた疑い' };
 
 const browser = await launch();
 const { page, errors, hand } = await open(browser, src, { width: +(argW || 1200), height: +(argH || 630) });
@@ -133,7 +136,7 @@ const check = await page.evaluate(() => {
   return { overlap, clip, small, through: through.filter(w => !seen.has(w.text + w.x + w.y) && seen.add(w.text + w.x + w.y)), cross, align, sentence, blank };
 });
 // 動く図は、印を消した静止図で書き出す。--at=<秒> で、その時刻の絵にする
-await page.evaluate(t => { if (window.Zukai?.seek) t == null ? window.Zukai.still() : window.Zukai.seek(t); }, atArg ? +atArg.slice(5) : null);
+await page.evaluate(t => { if (window.Zukai?.seek) t == null ? window.Zukai.still() : window.Zukai.seek(t); }, at == null ? null : +at);
 if (noText) await page.addStyleTag({ content: 'svg text{visibility:hidden}' });
 if (cvd) await page.evaluate(m => {
   document.body.insertAdjacentHTML('beforeend', `<svg width="0" height="0" style="position:absolute"><filter id="zukai-cvd" color-interpolation-filters="linearRGB"><feColorMatrix type="matrix" values="${m}"/></filter></svg>`);
@@ -141,9 +144,9 @@ if (cvd) await page.evaluate(m => {
 }, cvd);
 await page.screenshot({ path: out, clip: { x: 0, y: 0, width: w, height: h } });
 await browser.close();
-const bad = check ? check.overlap.length + check.clip.length + check.small.length : 0;
-console.log(JSON.stringify({ out, width: w, height: h, yuseiMagic: hand, texts: count.texts, chars: count.chars, noText, errors, check }));
-if (bad) console.error(`検査で ${bad} 件の不具合（overlap 文字の重なり / clip はみ出し / small 小さい文字）。check の場所を直す`);
-const WARN = { through: '線が文字を貫いている疑い', cross: '矢印の交差', align: '箱のそろえ忘れ（数 px のずれ）の疑い', blank: '余白の偏り', sentence: '箱の中に文を入れた疑い' };
+const total = kinds => (check ? Object.keys(kinds).reduce((n, k) => n + check[k].length, 0) : 0);
+const fail = total(FAIL), warn = total(WARN);
+console.log(JSON.stringify({ out, width: w, height: h, yuseiMagic: hand, texts: count.texts, chars: count.chars, noText, errors, check, fail, warn }));
+if (fail) console.error(`検査で ${fail} 件の不具合（${Object.entries(FAIL).map(([k, v]) => `${k} ${v}`).join(' / ')}）。check の場所を直す`);
 if (check) for (const k in WARN) if (check[k].length) console.error(`警告：${WARN[k]}が ${check[k].length} 件（${k}）。PNG を目で確かめる`);
-if (errors.length || !hand || bad) process.exit(1);
+if (errors.length || !hand || fail) process.exit(1);

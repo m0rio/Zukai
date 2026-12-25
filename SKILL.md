@@ -300,7 +300,7 @@ node scripts/render.mjs <図.html> <図-3s.png> --at=3   # 動く図を、3秒�
 node scripts/render.mjs <図.html> <図-d.png> --cvd=d   # 赤と緑を見分けにくい色覚（D型。P型は p）の見え方で書き出す（7章）
 ```
 
-結果の `chars` が文字数、`texts` が文字の個数。`check` が機械の検査の結果（7章）。文字の重なり・はみ出し・15px より小さい文字があると、失敗で終わる。矢印の交差・そろえ忘れ・余白の偏り・箱の中の文は、警告を出す。
+結果の `chars` が文字数、`texts` が文字の個数。`check` が機械の検査の結果（7章）、`fail` が失敗の件数、`warn` が警告の件数。文字の重なり・はみ出し・15px より小さい文字があると、失敗で終わる。矢印の交差・そろえ忘れ・余白の偏り・箱の中の文は、警告を出す。
 
 CDN の読み込みはローカルのファイルに差し替わるので、ネットワークが無くても動く。Yusei Magic が読めないとき・ページにエラーがあるときは失敗で終わる。Chrome の場所は `CHROME_PATH` で渡せる。
 
@@ -343,7 +343,7 @@ OK:       注目の2つの色を #1a8f3c に
 
 ## 6. `zukai.js`
 
-座標は px。`x` は断りがなければ中心、`b` は足元（底）の y。見た目は `examples/parts.png` `examples/icons.png` `examples/brand.png`。塗りは `z.hach(色, 間隔)`（斜線）・`z.mesh(色, 間隔)`（網目。赤い面に使う）・`z.solid(色)`、色は `z.C.ink` `z.C.grey` `z.C.blue` `z.C.red` `z.C.green` と、実物の色（`z.C.gold` など。4章）。
+座標は px。`x` は断りがなければ中心、`b` は足元（底）の y。見た目は `examples/parts.png` `examples/icons.png` `examples/brand.png`。塗りは `z.hach(色, 間隔)`（斜線）・`z.mesh(色, 間隔)`（網目。赤い面に使う）・`z.solid(色)`（どれも、最後に `{ stroke, strokeWidth }` などの線の指定を足せる）、色は `z.C.ink` `z.C.grey` `z.C.blue` `z.C.red` `z.C.green` と、実物の色（`z.C.gold` など。4章）。
 
 **骨組み**（型の決まりだけを描き、位置を返す。中身はその上に置く）
 

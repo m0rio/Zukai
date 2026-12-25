@@ -72,8 +72,7 @@ if (cmd === 'new') {
     shot(notext, ['--no-text']);
     let res = null;
     try { res = JSON.parse((a.stdout || '').trim().split('\n').pop()); } catch { /* 書き出しが JSON を返す前に止まった */ }
-    const c = res?.check, n = k => c?.[k]?.length || 0;
-    fig.check = { ok: a.status === 0, fail: n('overlap') + n('clip') + n('small'), warn: n('through') + n('cross') + n('align') + n('blank') + n('sentence'), errors: res?.errors?.length || 0 };
+    fig.check = { ok: a.status === 0, fail: res?.fail || 0, warn: res?.warn || 0, errors: res?.errors?.length || 0 };
     if (!fs.existsSync(notext)) { fig.status = 'render-failed'; console.log(`${fig.id}: 書き出せない\n${(a.stderr || '').trim()}`); continue; }
     fig.status = 'rendered';
     fig.readers = Array.from({ length: run.readers }, () => {

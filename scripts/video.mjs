@@ -79,9 +79,12 @@ const out = checkOnly ? null : files.shift();
 if (!files.length || (!checkOnly && !/\.mp4$/.test(out))) die('usage: node scripts/video.mjs <出力.mp4> <場面.html> […] [--voice=auto|voicevox|say|none] [--speaker=3]');
 
 let voice = opt('voice', checkOnly ? 'none' : 'auto');
-if (voice === 'auto') voice = (await vvAlive()) ? 'voicevox' : spawnSync('which', ['say']).status === 0 ? 'say' : 'none';
-if (voice === 'voicevox' && !(await vvAlive())) die(`VOICEVOX のエンジンに届かない（${voiceUrl}）。アプリを起動するか、--voice=say にする`);
-if (!['voicevox', 'say', 'none'].includes(voice)) die('--voice は auto / voicevox / say / none');
+if (!['auto', 'voicevox', 'say', 'none'].includes(voice)) die('--voice は auto / voicevox / say / none');
+if (voice === 'auto' || voice === 'voicevox') {
+  const alive = await vvAlive();
+  if (voice === 'voicevox' && !alive) die(`VOICEVOX のエンジンに届かない（${voiceUrl}）。アプリを起動するか、--voice=say にする`);
+  voice = alive ? 'voicevox' : spawnSync('which', ['say']).status === 0 ? 'say' : 'none';
+}
 
 // ── ffmpeg ──
 const ffmpeg = (() => {
@@ -141,7 +144,10 @@ fs.writeFileSync(base + '.json', JSON.stringify(report, null, 1) + '\n');
 // ── 音：文ごとの声を、時間割の位置に置く ──
 const frames = Math.ceil(offset * fps), total = frames / fps;
 const pcm = new Int16Array(Math.ceil(total * RATE));
-for (const s of scenes) s.clips.forEach((c, i) => { if (c.pcm) pcm.set(c.pcm.subarray(0, Math.max(0, pcm.length - Math.round((s.offset + s.plan.starts[i]) * RATE))), Math.round((s.offset + s.plan.starts[i]) * RATE)); });
+for (const s of scenes) s.clips.forEach((c, i) => {
+  const at = Math.round((s.offset + s.plan.starts[i]) * RATE);
+  if (c.pcm) pcm.set(c.pcm.subarray(0, Math.max(0, pcm.length - at)), at);
+});
 const wav = path.join(tmp, 'voice.wav'), head = Buffer.alloc(44), bytes = pcm.length * 2;
 head.write('RIFF', 0); head.writeUInt32LE(36 + bytes, 4); head.write('WAVEfmt ', 8); head.writeUInt32LE(16, 16); head.writeUInt16LE(1, 20); head.writeUInt16LE(1, 22);
 head.writeUInt32LE(RATE, 24); head.writeUInt32LE(RATE * 2, 28); head.writeUInt16LE(2, 32); head.writeUInt16LE(16, 34); head.write('data', 36); head.writeUInt32LE(bytes, 40);
