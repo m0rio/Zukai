@@ -45,6 +45,7 @@
   const tw = (s, size) => [...String(s)].reduce((n, ch) => n + (ch.charCodeAt(0) < 0x2000 ? 0.6 : 1), 0) * size;
 
   const anims = [];
+  let uid = 0;   // 切り抜き・マスクの id を、ページの中で重ねないための番号
   function create(svg, opt) {
     opt = opt || {};
     const C = Object.assign({}, THEME, opt.colors);
@@ -694,7 +695,8 @@
       return pts;
     };
     // 凡例。語だけを、図の隅に小さく置く。x: 左、y: 中心、items: [[線の種類, 語], …]
-    // 線の種類：'line' 黒の実線 / 'dash' 黒の破線 / 'ok' 緑の実線 / 'stop' 赤の破線 / 'blue' 青の実線 / 'back' 灰の細い実線
+    // 線の種類：'line' 黒の実線 / 'dash' 黒の破線 / 'ok' 緑の実線 / 'stop' 赤の破線 / 'blue' 青の実線 / 'back' 灰の細い実線 /
+    //   'one' 端に短い縦線（ER図の 1つ） / 'many' 端に鳥の足（ER図の 多）
     const legend = (x, y, items, o) => {
       o = o || {}; const size = o.size || 15;
       const st = { line: {}, dash: { strokeLineDash: [9, 7] }, ok: { stroke: C.green, strokeWidth: 3 }, stop: { stroke: C.red, strokeLineDash: [9, 7] },
@@ -702,6 +704,10 @@
       let cx = x;
       items.forEach(([kind, s]) => {
         L(cx, y, cx + 44, y, Object.assign({ roughness: 0.8 }, st[kind]));
+        // ER図の端。右端に箱の辺を立て、その手前に短い縦線（1つ）か鳥の足（多）を描く
+        if (kind === 'one' || kind === 'many') L(cx + 44, y - 17, cx + 44, y + 17, { roughness: 0.5 });
+        if (kind === 'one') L(cx + 31, y - 11, cx + 31, y + 11, { roughness: 0.5 });
+        if (kind === 'many') { L(cx + 28, y, cx + 44, y - 14, { roughness: 0.5 }); L(cx + 28, y, cx + 44, y + 14, { roughness: 0.5 }); }
         T(cx + 54, y + 1, s, { size });
         cx += 54 + tw(s, size) + 34;
       });
@@ -955,6 +961,183 @@
       });
     };
 
+    // ── 重なり・原因・量・対応・データ・画面・体験の型の骨組み ──
+    // ベン図。cx, cy: 全体の中心、r: 円の半径、n: 円の数（2 か 3）、
+    // { d: 円の中心の間隔, hi: 注目する区画（青の斜線）。'ab' は a と b だけが重なる所、'a' は a だけの所。配列で複数 }
+    // 円は a が左、b が右、c が下 → { a, b, c, ab, bc, ac, abc: 区画の中心 [x, y], o: 円の中心, r }
+    const venn = (cx, cy, r, n, o) => {
+      o = o || {}; n = n === 3 ? 3 : 2;
+      const d = o.d || r * (n === 3 ? 1.15 : 1.25), m = d / Math.sqrt(3);
+      const cs = n === 3 ? [[cx - d / 2, cy - m / 2], [cx + d / 2, cy - m / 2], [cx, cy + m]] : [[cx - d / 2, cy], [cx + d / 2, cy]];
+      const el = (t, a) => { const e = document.createElementNS(NS, t); for (const k in a) e.setAttribute(k, a[k]); return e; };
+      // 区画の塗り。内側になる円どうしを切り抜きで重ね、外側になる円はマスクで抜く
+      [].concat(o.hi || []).forEach(k => {
+        const id = 'zukai-venn-' + (uid++), ins = cs.filter((_, i) => k.includes('abc'[i])), out = cs.filter((_, i) => !k.includes('abc'[i]));
+        if (!ins.length) return;
+        const defs = add(el('defs', {})), far = { x: cx - 3 * r, y: cy - 3 * r, width: 6 * r, height: 6 * r };
+        ins.forEach((c, i) => defs.appendChild(el('clipPath', i ? { id: id + i, 'clip-path': `url(#${id}${i - 1})` } : { id: id + i }))
+          .appendChild(el('circle', { cx: c[0], cy: c[1], r: r - 4 })));
+        const mk = defs.appendChild(el('mask', Object.assign({ id: id + 'm', maskUnits: 'userSpaceOnUse' }, far)));
+        mk.appendChild(el('rect', Object.assign({ fill: '#fff' }, far)));
+        out.forEach(c => mk.appendChild(el('circle', { cx: c[0], cy: c[1], r: r + 1, fill: '#000' })));
+        add(el('g', { 'clip-path': `url(#${id}${ins.length - 1})`, mask: `url(#${id}m)` }))
+          .appendChild(rc.rectangle(ins[0][0] - r, ins[0][1] - r, 2 * r, 2 * r, base({ stroke: 'none', fill: C.blue, fillStyle: 'hachure', hachureGap: 9, fillWeight: 1.5 })));
+      });
+      cs.forEach(c => O(c[0], c[1], 2 * r, { roughness: 0.6 }));
+      if (n === 2) return { a: [cx - r, cy], b: [cx + r, cy], ab: [cx, cy], o: cs, r };
+      const u = cs.map(c => [(c[0] - cx) / m, (c[1] - cy) / m]);
+      const ts = (m + r + (Math.sqrt(4 * r * r - 3 * m * m) - m) / 2) / 2, tp = (r - m / 2 + Math.sqrt(r * r - (d * d) / 4)) / 2;
+      const one = i => [cx + u[i][0] * ts, cy + u[i][1] * ts], two = i => [cx - u[i][0] * tp, cy - u[i][1] * tp];
+      return { a: one(0), b: one(1), c: one(2), ab: two(2), bc: two(0), ac: two(1), abc: [cx, cy], o: cs, r };
+    };
+    // 特性要因図。x1〜x2, y: 背骨（右端の矢印の先が結果）、{ up: [上の大骨の付け根の x…], down: [下の大骨の付け根の x…], h: 大骨の高さ }
+    // 大骨は 45° で、先が左に倒れる → { head: 結果の側の端 [x, y], up: [骨…], down: [骨…] }
+    // 骨は { tip: 先 [x, y], at(t): 骨の上の点（0 が付け根、1 が先）, twig(t, 長さ, { main }): 小骨を左へ引く → { x: 左端, y, r: 右端 } }
+    // main の小骨は、結果までの道（小骨 → 大骨 → 背骨）を太くする。主因は1つ
+    const fishbone = (x1, x2, y, o) => {
+      o = o || {}; const h = o.h || 150, thick = { strokeWidth: 4.5 };
+      arrow([[x1, y], [x2, y]], { head: 14 });
+      const bone = (bx, dir) => {
+        const at = t => [bx - h * t, y + dir * h * t];
+        L(bx, y, bx - h, y + dir * h);
+        const twig = (t, len, oo) => {
+          const [px, py] = at(t), main = oo && oo.main;
+          L(px - len, py, px, py, main ? thick : { strokeWidth: 2 });
+          if (main) { L(px, py, bx, y, thick); L(bx, y, x2, y, thick); tip([[bx, y], [x2, y]], 17, thick); }
+          return { x: px - len, y: py, r: px };
+        };
+        return { tip: at(1), at, twig };
+      };
+      return { head: [x2, y], up: (o.up || []).map(bx => bone(bx, -1)), down: (o.down || []).map(bx => bone(bx, 1)) };
+    };
+    // グラフ（折れ線）。x, y: 枠の左上、w, h: 枠、{ xs: 横の目盛りの名前[], ys: 縦の目盛りの値[], max: 縦の上限（既定は ys の最大）, unit: 縦の単位, pad: 左右の空き }
+    // → { x(i): i 番目の目盛りの x, y(v): 値の y, pt(i, v), line(値[], { main, accent, name }): 折れ線。main は太い黒、ほかは灰。name は右端に書く → 点の座標,
+    //     limit(v, 名前): 限度の横の破線, at(i, 名前, { accent }): 節目の縦の破線 }
+    const chart = (x, y, w, h, o) => {
+      o = o || {}; const xs = o.xs || [], ys = o.ys || [], max = o.max || Math.max(1, ...ys), pad = o.pad == null ? 56 : o.pad;
+      const X = i => x + pad + ((w - 2 * pad) * i) / Math.max(1, xs.length - 1), Y = v => y + h - (h * v) / max;
+      ys.forEach(v => {
+        if (v) L(x, Y(v), x + w, Y(v), { stroke: C.line, strokeWidth: 1.2, roughness: 0.4 });
+        T(x - 14, Y(v), String(v), { size: 16, anchor: 'end', fill: C.grey });
+      });
+      if (o.unit) T(x - 14, y - 26, o.unit, { size: 15, anchor: 'end', fill: C.grey });
+      L(x, y - 8, x, y + h); L(x, y + h, x + w, y + h);
+      xs.forEach((s, i) => { L(X(i), y + h, X(i), y + h + 9, { strokeWidth: 2, roughness: 0.5 }); T(X(i), y + h + 30, s, { size: 17, anchor: 'middle' }); });
+      const line = (vals, oo) => {
+        oo = oo || {}; const col = oo.accent ? C[oo.accent] : oo.main ? C.ink : C.grey, pts = vals.map((v, i) => [X(i), Y(v)]), end = pts[pts.length - 1];
+        PL(pts, { stroke: col, strokeWidth: oo.main ? 4.5 : 2.5, roughness: 0.7 });
+        pts.forEach(p => O(p[0], p[1], oo.main ? 15 : 12, { stroke: col, strokeWidth: 2, roughness: 0.5, fill: oo.main ? col : C.raised, fillStyle: 'solid' }));
+        if (oo.name) T(end[0] + 20, end[1], oo.name, { size: 18, fill: col });
+        return pts;
+      };
+      const limit = (v, s) => {
+        L(x, Y(v), x + w, Y(v), { strokeWidth: 2, strokeLineDash: [7, 6], roughness: 0.6 });
+        if (s) T(x + w, Y(v) - 16, s, { size: 15, anchor: 'end', fill: C.grey });
+      };
+      const at = (i, s, oo) => {
+        L(X(i), y - 8, X(i), y + h, { stroke: (oo && oo.accent && C[oo.accent]) || C.grey, strokeWidth: 2, strokeLineDash: [7, 6], roughness: 0.6 });
+        if (s) T(X(i), y - 28, s, { size: 17, anchor: 'middle' });
+      };
+      return { x: X, y: Y, pt: (i, v) => [X(i), Y(v)], line, limit, at };
+    };
+    // マトリクス（行と列の交差）。x, y: 左上、w: 全幅、cs: 列の名前[]、rows: 行の名前[]、
+    // { head: 行の見出しの幅, top: 列の見出しの高さ, rowH: 行の高さ, indent: 行の名前の左の空き, hi: 注目する行の番号（青の斜線） }
+    // 列の名前は見出しの下端に、行の名前は左に寄せて書く。top・indent を広げると、名前の上・左に絵を置ける
+    // → { x(c): 列の中心, y(r): 行の中心, cell(r, c): 交差の中心 [x, y], dot(r, c, { main }): 当てはまる印, top: 見出しの線の y, bottom }
+    const matrix = (x, y, w, cs, rows, o) => {
+      o = o || {}; const head = o.head || 220, top = o.top || 56, rh = o.rowH || 64, cw = (w - head) / cs.length, y0 = y + top, yb = y0 + rh * rows.length;
+      const X = c => x + head + cw * (c + 0.5), Y = r => y0 + rh * (r + 0.5);
+      if (o.hi != null) add(rc.rectangle(x + 4, y0 + rh * o.hi + 6, w - 8, rh - 12, base({ stroke: 'none', fill: C.blue, fillStyle: 'hachure', hachureGap: 9, fillWeight: 1.5 })));
+      cs.forEach((s, c) => {
+        if (s) T(X(c), y0 - 24, s, { size: 18, anchor: 'middle' });
+        if (c) L(x + head + cw * c, y0, x + head + cw * c, yb, { stroke: C.grey, strokeWidth: 1.2, strokeLineDash: [4, 7], roughness: 0.5 });
+      });
+      rows.forEach((s, r) => {
+        if (s) T(x + (o.indent == null ? 12 : o.indent), Y(r), s, { size: 18, halo: r === o.hi });
+        if (r) L(x, y0 + rh * r, x + w, y0 + rh * r, { stroke: C.grey, strokeWidth: 1.5, roughness: 0.6 });
+      });
+      L(x, y0, x + w, y0); L(x, yb, x + w, yb, { strokeWidth: 2 }); L(x + head, y0, x + head, yb, { strokeWidth: 2 });
+      const dot = (r, c, oo) => {
+        const main = oo && oo.main, col = main ? C.ink : C.grey;
+        O(X(c), Y(r), main ? 30 : 20, { roughness: 0.6, stroke: col, fill: col, fillStyle: 'solid' });
+      };
+      return { x: X, y: Y, cell: (r, c) => [X(c), Y(r)], dot, top: y0, bottom: yb };
+    };
+    // ER図の箱（エンティティ）。x, y: 左上、w: 幅、名前、項目[]、{ main: 主役（帯が黒ベタ）, keys: 上から何行が主キーか（既定 1。その下に線を引く）, rowH }
+    // → { x, y, w, h, cx, bottom, row(i): i 番目の項目の { y, l: 左の辺の点, r: 右の辺の点 } }
+    const entity = (x, y, w, label, items, o) => {
+      o = o || {}; const band = 44, pad = 8, rh = o.rowH || 34, keys = o.keys == null ? 1 : o.keys, h = band + pad * 2 + rh * items.length;
+      const ry = i => y + band + pad + rh * (i + 0.5);
+      tag(RH(x, y, w, h, solid(C.raised)), 'box', [x, y, w, h], label);
+      if (o.main) R(x, y, w, band, solid(C.ink)); else L(x, y + band, x + w, y + band, { strokeWidth: 2 });
+      T(x + w / 2, y + band / 2 + 1, label, { size: 20, anchor: 'middle', fill: o.main ? C.onInk : C.ink });
+      items.forEach((s, i) => T(x + 16, ry(i), s, { size: 17 }));
+      if (keys && keys < items.length) L(x + 10, ry(keys) - rh / 2, x + w - 10, ry(keys) - rh / 2, { stroke: C.grey, strokeWidth: 1.5, roughness: 0.5 });
+      return { x, y, w, h, cx: x + w / 2, bottom: y + h, row: i => ({ y: ry(i), l: [x, ry(i)], r: [x + w, ry(i)] }) };
+    };
+    // ER図の線。p, q: 箱の辺の上の点（entity の row(i).l / .r）。{ a, b: p 側・q 側の数。'1' は短い縦線（1つ）、'n' は鳥の足（多）, main: 要の線（太い）, via: 折れる所の x }
+    const relate = (p, q, o) => {
+      o = o || {}; const mx = o.via != null ? o.via : (p[0] + q[0]) / 2, st = { strokeWidth: o.main ? 4.5 : 2.5, roughness: 0.7 };
+      tag(PL(p[1] === q[1] ? [p, q] : [p, [mx, p[1]], [mx, q[1]], q], st), 'arrow');
+      const end = (e, kind) => {
+        const s = Math.sign(mx - e[0]) || 1, fine = { strokeWidth: 2.5, roughness: 0.5 };
+        if (kind === 'n') { L(e[0] + s * 18, e[1], e[0] + s * 2, e[1] - 16, fine); L(e[0] + s * 18, e[1], e[0] + s * 2, e[1] + 16, fine); }
+        else L(e[0] + s * 13, e[1] - 11, e[0] + s * 13, e[1] + 11, fine);
+      };
+      end(p, o.a || '1'); end(q, o.b || 'n');
+    };
+    // ワイヤーフレームの画面。x, y: 左上、w, h: 外形、名前（上の帯に書く）、{ kind: 'phone'（既定）/ 'window', pad: 左右の空き }
+    // → { x, y, w, h, cx: 中身を置く場所, bar(y, 幅の割合, { h, dx: 左の空き }): 文字の代わりの灰の棒, field(y, 名前, { value }): 入力欄, button(y, 名前, { main }): ボタン,
+    //     l(y), r(y): 外形の左・右の辺の点（画面の間の矢印に使う） }
+    // bar・field・button の y は上端。置いた物の { y: 中心, bottom: 下端, l: 左の辺の点, r: 右の辺の点 } を返す。主役のボタンは黒ベタ
+    const screen = (x, y, w, h, label, o) => {
+      o = o || {}; const win = o.kind === 'window', pad = o.pad || 20, top = win ? 40 : 64, ix = x + pad, iw = w - pad * 2, soft = { stroke: C.grey, strokeWidth: 3, roughness: 0.4 };
+      if (win) { RH(x, y, w, h, solid(C.raised)); for (let i = 0; i < 3; i++) O(x + 18 + i * 16, y + 20, 9, { stroke: C.grey, strokeWidth: 1.5, roughness: 0.4 }); }
+      else { RR(x, y, w, h, 24, solid(C.raised)); cap(L(x + w / 2 - 16, y + 14, x + w / 2 + 16, y + 14, soft)); cap(L(x + w / 2 - 28, y + h - 14, x + w / 2 + 28, y + h - 14, soft)); }
+      if (label) T(x + w / 2, y + (win ? 21 : 41), label, { size: 18, anchor: 'middle' });
+      L(x, y + top, x + w, y + top, { strokeWidth: 1.5, roughness: 0.5 });
+      const pos = (cy, hh) => ({ y: cy, bottom: cy + hh / 2, l: [ix, cy], r: [ix + iw, cy] });
+      const grey = (x1, x2, yy, hh) => cap(L(x1, yy, x2, yy, { stroke: C.line, strokeWidth: hh, roughness: 0.4 }));
+      const bar = (yy, k, oo) => { oo = oo || {}; const hh = oo.h || 10, dx = oo.dx || 0; grey(ix + dx + hh / 2, ix + dx + (iw - dx) * (k || 1) - hh / 2, yy + hh / 2, hh); return pos(yy + hh / 2, hh); };
+      const field = (yy, s, oo) => {
+        T(ix, yy + 9, s, { size: 15, fill: C.grey });
+        R(ix, yy + 24, iw, 42, { strokeWidth: 2, roughness: 0.7 });
+        if (oo && oo.value) T(ix + 12, yy + 46, oo.value, { size: 17 }); else grey(ix + 16, ix + iw * 0.6, yy + 45, 9);
+        return pos(yy + 45, 42);
+      };
+      const button = (yy, s, oo) => {
+        const main = oo && oo.main, bh = 46;
+        tag(RH(ix, yy, iw, bh, solid(main ? C.ink : C.raised)), 'box', [ix, yy, iw, bh], s);
+        T(x + w / 2, yy + bh / 2 + 1, s, { size: 18, anchor: 'middle', fill: main ? C.onInk : C.ink });
+        return pos(yy + bh / 2, bh);
+      };
+      return { x: ix, y: y + top, w: iw, h: h - top - (win ? 0 : 28), cx: x + w / 2, bar, field, button, l: yy => [x, yy], r: yy => [x + w, yy] };
+    };
+    // ジャーニーマップ。x, y: 左上、w: 全幅、段階[]、
+    // { head: 行の見出しの幅, top: 段階の名前の高さ, act: 上の行（すること）の高さ, mood: 下の行（気持ち）の高さ, rows: 行の名前, ends: 気持ちの上端と下端の名前, main: 主役の段階の番号 }
+    // → { x: 段階の中心[], b: 上の行の絵の足元, mood(値[], { low }): 気持ちの線。値は −1（つらい）〜 1（うれしい）。low 番目の点が注意の記号になる → 点の座標, bottom }
+    const journey = (x, y, w, stages, o) => {
+      o = o || {}; const head = o.head || 130, top = o.top || 52, ah = o.act || 190, mh = o.mood || 190, cw = (w - head) / stages.length;
+      const y1 = y + top, y2 = y1 + ah, y3 = y2 + mh, mid = (y2 + y3) / 2, amp = mh / 2 - 36, xs = stages.map((_, i) => x + head + cw * (i + 0.5));
+      const rows = o.rows || ['すること', '気持ち'], ends = o.ends || ['うれしい', 'つらい'];
+      stages.forEach((s, i) => {
+        if (i === o.main) box(xs[i] - tw(s, 18) / 2 - 20, y + 2, tw(s, 18) + 40, top - 16, s, { role: 'main' });
+        else T(xs[i], y + top / 2 - 5, s, { size: 18, anchor: 'middle' });
+        if (i) L(x + head + cw * i, y1, x + head + cw * i, y3, { stroke: C.grey, strokeWidth: 1.2, strokeLineDash: [4, 7], roughness: 0.5 });
+      });
+      L(x, y1, x + w, y1); L(x, y2, x + w, y2, { stroke: C.grey, strokeWidth: 1.5, roughness: 0.6 }); L(x, y3, x + w, y3, { strokeWidth: 2 }); L(x + head, y1, x + head, y3, { strokeWidth: 2 });
+      T(x + head / 2, (y1 + y2) / 2, rows[0], { size: 18, anchor: 'middle' }); T(x + head / 2, mid, rows[1], { size: 18, anchor: 'middle' });
+      L(x + head, mid, x + w, mid, { stroke: C.grey, strokeWidth: 1.5, strokeLineDash: [7, 7], roughness: 0.5 });
+      T(x + head + 12, y2 + 20, ends[0], { size: 15, fill: C.grey }); T(x + head + 12, y3 - 20, ends[1], { size: 15, fill: C.grey });
+      const mood = (vals, oo) => {
+        oo = oo || {}; const pts = vals.map((v, i) => [xs[i], mid - amp * v]);
+        add(rc.curve(pts, base({ strokeWidth: 3.5, roughness: 0.8 })));
+        pts.forEach((p, i) => i === oo.low ? mark(p[0], p[1], 'alert', { s: 0.8 }) : O(p[0], p[1], 17, { strokeWidth: 2.5, roughness: 0.6, fill: C.raised, fillStyle: 'solid' }));
+        return pts;
+      };
+      return { x: xs, b: y2 - 18, top: y1, mid, mood, bottom: y3 };
+    };
+
     return {
       C, tw, base, hach, mesh, solid, L, R, O, P, PL, PG, RH, RR, PH, GH, cap, T, heading, sign, arrow, elbow, ground,
       person, figure, robot, crate, conveyor, queue, stack, desk, monitor, gate, board, doc, clipboard, lock, magnifier, lamp, bars, phone, safe,
@@ -963,6 +1146,7 @@
       box, cylinder, state, dot, diamond, code,
       zone, card, gauge, dots, stop, legend, zoom,
       play, cols, sequence, lanes, layers, branch, quadrant, gantt, axis, ring, pyramid,
+      venn, fishbone, chart, matrix, entity, relate, screen, journey,
     };
   }
   // 動きを止める。seek(t): 時刻 t 秒の絵で止める（確認用）。still(): 印を消して静止図にする（PNG 用）

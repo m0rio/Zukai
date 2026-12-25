@@ -60,6 +60,22 @@
 |:-:|:-:|:-:|
 | [![コンセプトマップの見本](examples/concept.png)](examples/concept.png) | [![比較図の見本](examples/compare.png)](examples/compare.png) | [![4象限の見本](examples/quadrant.png)](examples/quadrant.png) |
 
+| マトリクス | ER図 |
+|:-:|:-:|
+| [![マトリクスの見本。しきい値を変えられるのは、管理者だけ](examples/matrix.png)](examples/matrix.png) | [![ER図の見本。振込1件は、出す口座1つと宛先1つに結びつく](examples/er.png)](examples/er.png) |
+
+### 何が重なるか・なぜ起きるか・どれだけ違うか
+
+| ベン図 | 特性要因図 | グラフ |
+|:-:|:-:|:-:|
+| [![ベン図の見本。先に見るのは、両方に当たった2件](examples/venn.png)](examples/venn.png) | [![特性要因図の見本。朝に保留がたまるのは、夜に解く人がいないから](examples/fishbone.png)](examples/fishbone.png) | [![グラフの見本。ルールを見直した7月から、保留は半分に減った](examples/chart.png)](examples/chart.png) |
+
+### 画面がどう見えるか・体験がどう上下するか
+
+| ワイヤーフレーム | ジャーニーマップ |
+|:-:|:-:|
+| [![ワイヤーフレームの見本。お金が動くのは、確認で「実行する」を押したときだけ](examples/wireframe.png)](examples/wireframe.png) | [![ジャーニーマップの見本。いちばんつらいのは、保留のまま待つ間](examples/journey.png)](examples/journey.png) |
+
 ### コードのどこを見るか
 
 印刷した紙のコードに、ペンで書き込む。色は構文ではなく、意味に付ける。

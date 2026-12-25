@@ -1,6 +1,6 @@
 // parts の見本。HTML 側に <svg id="s"> を置き、rough.js と zukai.js の後に読み込む。
-document.getElementById('s').setAttribute('aria-label', 'Zukai の部品の見本。人、ロボット、箱、スマホ、金庫、作業キュー、書類の山、机とモニタ、検査ゲート、設計ボード、書類、チェックリスト、鍵、虫眼鏡、照明、棒グラフ、見出し、札、矢印、構造図の箱、円柱、状態、分岐、コンベア、動く人のポーズ、太陽と月、動きの線、閉じたゲート、天秤、棚、橋、全体図の面、帯つきの箱、ゲージ、粒の列、限度の線のある棒グラフ、止まった道、凡例、拡大。');
-const z = Zukai.create(document.getElementById('s'), { width: 1200, height: 2720 }), C = z.C;
+document.getElementById('s').setAttribute('aria-label', 'Zukai の部品の見本。人、ロボット、箱、スマホ、金庫、作業キュー、書類の山、机とモニタ、検査ゲート、設計ボード、書類、チェックリスト、鍵、虫眼鏡、照明、棒グラフ、見出し、札、矢印、構造図の箱、円柱、状態、分岐、コンベア、動く人のポーズ、太陽と月、動きの線、閉じたゲート、天秤、棚、橋、全体図の面、帯つきの箱、ゲージ、粒の列、限度の線のある棒グラフ、止まった道、凡例、拡大、円が3つのベン図、パソコンの画面のワイヤーフレーム、ER図の箱と線。');
+const z = Zukai.create(document.getElementById('s'), { width: 1200, height: 3060 }), C = z.C;
 const cx = [110, 306, 502, 698, 894, 1090];
 const name = (x, y, s) => z.T(x, y, s, { size: 15, anchor: 'middle', fill: C.grey });
 const row = (b, cs) => cs.forEach(i => z.ground(cx[i] - 70, cx[i] + 70, b));
@@ -101,3 +101,12 @@ z.legend(60, b - 60, [['line', '同期'], ['dash', '非同期'], ['ok', '通っ�
 z.box(700, b - 120, 90, 50, '全体');
 z.zone(900, b - 150, 260, 150, '拡大した面');
 z.zoom([690, b - 130, 110, 70], [900, b - 150, 260, 150]); name(930, b + 26, 'zoom');
+
+// 型の骨組みのうち、型の見本と違う形（3つの円・パソコンの画面）と、ER図の箱と線
+b = 2980;
+z.venn(180, b - 150, 78, 3, { hi: 'abc' }); name(180, b + 26, "venn（円が3つ）{ hi: 'abc' }");
+const win = z.screen(400, b - 262, 330, 262, '一覧', { kind: 'window' });
+win.field(win.y + 14, '検索'); win.bar(win.y + 100, 1); win.bar(win.y + 122, 0.7); win.button(win.y + 156, '開く', { main: true });
+name(565, b + 26, "screen { kind: 'window' } / field / bar / button");
+const e1 = z.entity(820, b - 190, 130, '親', ['番号']), e2 = z.entity(1030, b - 190, 130, '子', ['番号', '親の番号']);
+z.relate(e1.row(0).r, e2.row(1).l); name(990, b + 26, 'entity / relate');
