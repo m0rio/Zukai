@@ -39,7 +39,8 @@ const found = await page.evaluate(() => {
     const b = el.closest(BLOCK) || el;
     blocks.set(b, (blocks.get(b) || '') + text);
   }
-  const outside = [...blocks].map(([el, text]) => ({ tag: el.tagName.toLowerCase(), text, control: !!el.closest('button,output,label,legend,summary,nav') }));
+  const tables = [...document.querySelectorAll('table')];
+  const outside = [...blocks].map(([el, text]) => ({ tag: el.tagName.toLowerCase(), text, table: tables.indexOf(el.closest('table')), control: !!el.closest('button,output,label,legend,summary,nav') }));
   const inside = [...document.querySelectorAll('svg text')].filter(shown).map(t => t.textContent.trim()).filter(Boolean);
   const sliders = [...document.querySelectorAll('input[type="range"],input[type="number"],select')].filter(shown).length;
   const buttons = [...document.querySelectorAll('button')].filter(shown).map(b => b.textContent.trim());
@@ -52,11 +53,11 @@ const prose = found.outside.filter(b => !b.control);
 // 図の読み方の説明：「黒い線が、…」「青い帯は、…」「丸が、…」のように、印を主語にした文
 const MARK = /(線|破線|点線|縦線|横線|帯|丸|点|棒|矢印|色|印|枠|斜線|網目)(が|は)[、 ]/;
 const legend = prose.filter(b => MARK.test(b.text)).map(b => cut(b.text));
-// 同じ数字の二度書き：単位の付いた数字が、図の外の2か所以上に出る（つまみの値・ボタン・見出しの語は除く）
+// 同じ数字の二度書き：単位の付いた数字が、図の外の2か所以上に出る（つまみの値・ボタン・見出しの語は除く）。1つの表は1か所と数える（別の行に同じ値が並ぶのは、データ）
 const NUM = /\d[\d,]*(?:\.\d+)?(?:億[\d,]*)?(?:万円|円|ドル|%|％)/g;
 const where = new Map();
 prose.forEach((b, i) => new Set(b.text.match(NUM) || []).forEach(t => where.set(t, [...(where.get(t) || []), i])));
-const twice = [...where].filter(([t, at]) => at.length > 1 && /\d{2}/.test(t)).map(([t, at]) => ({ text: t, at: at.map(i => cut(prose[i].text)) }));
+const twice = [...where].filter(([t, at]) => new Set(at.map(i => (prose[i].table < 0 ? 'b' + i : 't' + prose[i].table))).size > 1 && /\d{2}/.test(t)).map(([t, at]) => ({ text: t, at: at.map(i => cut(prose[i].text)) }));
 // つまみがあるのに、数字の入ったボタンがある
 const preset = found.sliders ? found.buttons.filter(t => /\d/.test(t)) : [];
 // 長い文：図の外の、60字を超える文
