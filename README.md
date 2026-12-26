@@ -190,6 +190,7 @@ node scripts/render.mjs examples/sequence.html out.png
 node scripts/render.mjs examples/scene.html out-notext.png --no-text   # 文字を消す（文字抜きテスト）
 node scripts/render.mjs examples/flow-play.html out-3s.png --at=3      # 動く図の、3秒の時点
 node scripts/render.mjs examples/parts.html out-d.png --cvd=d          # 赤と緑を見分けにくい色覚（D型）の見え方
+node scripts/page.mjs page.html                                       # 図の入ったページの、図の外を検査する（説明文・二度書き・余分なボタン）
 ```
 
 CDN の読み込みは、このリポジトリと `node_modules` のファイルに差し替わるので、ネットワークが無くても動く。Chrome の場所は `CHROME_PATH` で渡せる。
